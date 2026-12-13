@@ -19,13 +19,14 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Hub info | `npx tsx scripts/rpc.ts node_info`; `npx tsx scripts/peer-id.ts` | peer id derived from the pubkey |
 | Split hub cells | `npx tsx scripts/split-cells.ts <hub address> 40 450` | one cell per concurrent channel open (S4). Signed by the treasury key |
 | Balances | `npx tsx scripts/balance.ts <ckt1…> [ckt1…]` | CKB and live cell count |
-| Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev` | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
+| Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev`; escrow: set `ESCROW=true` (+ `SPONSOR_RPC`, `SPONSOR_AUTOPAY`, see `.env.example`) | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
 | App | `npm -w app run dev` | http://127.0.0.1:5173, COOP/COEP/CORP set by Vite; proxies `/api` and `/ws` to `GBAM_SERVER` (default http://127.0.0.1:8787) |
 | Host console | http://127.0.0.1:5173/host | token = `HOST_TOKEN` |
 | Server tests | `npm -w server test` | commit–reveal tests (`server/src/commit.test.ts`) |
 | Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `GbamBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
-| Sponsor node (local) | `scripts/run-node.sh sponsor` | `infra/fnn/sponsor.local.yml`: RPC 8237, P2P 8238, WS 8239. Escrow code not in this branch: TODO(owner) |
+| Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
+| Sponsor → hub channel (once) | `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'` then `… open_channel '{"pubkey":"<hub pubkey>","funding_amount":"0x45d964b800","public":false}'` (3,000 CKB) | wait for `ChannelReady` in `list_channels`; hub auto-accepts |
 
 Local limits: phones can't use it (needs HTTPS + WSS). See §2.
 
@@ -101,6 +102,14 @@ sudo -u gbam npm -w app run build
 systemctl restart gbam-server        # hub restart only if its config changed
 ```
 
+### 2b. Sponsor escrow on the VPS (demo sponsor next to the hub)
+
+1. `mkdir -p /opt/gbam/data/sponsor/ckb`. Make a new testnet key on the VPS (`npx tsx scripts/keygen.ts sponsor`, prints the address only) and move `.local/nodes/sponsor/ckb/key` to `/opt/gbam/data/sponsor/ckb/key` (chmod 600, chown gbam). Fund the address from the faucet API (10k CKB).
+2. `cp infra/systemd/gbam-sponsor.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now gbam-sponsor` (config `infra/fnn/sponsor.prod.yml`: P2P and RPC on 127.0.0.1 only; uses the same `/opt/gbam/.secrets/fnn.env` password file).
+3. Channel: `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'`, then `open_channel` with `"public": false` and `funding_amount` ≥ the pools of the shows you plan (e.g. `0x746a528800` = 5,000 CKB). Wait for `ChannelReady`. The hub must have a free cell for its 100 CKB side.
+4. `server/.env`: `ESCROW=true`, `SPONSOR_RPC=http://127.0.0.1:8237`, `SPONSOR_AUTOPAY=true` (optional: `ESCROW_COVER_WINNERS`, `ESCROW_TRANCHE_CKB`). `systemctl restart gbam-server`.
+5. Check: create a test show in /host → within a second `curl https://APP_DOMAIN/api/shows/<id>` shows `"escrow": {…, "locked": true}`; End it → proof page shows every tranche cancelled; the sponsor's `list_channels` `local_balance` is unchanged.
+
 ## 3. Run a show
 
 | URL | Who |
@@ -113,11 +122,11 @@ systemctl restart gbam-server        # hub restart only if its config changed
 | When | Do |
 |---|---|
 | T−1 day | Top up hub cells (≥ 1.5 × expected players). Treasury ≥ players × 162 CKB. Hub ≥ players × 400 CKB. |
-| T−30 min | Create the show in /host (publishes the commitment). Open /screen/<id> on the projector. Post the join link. |
-| T−10 min | Lobby open; watch "Reached Ready" in /host. First-timers need minutes: ~80 s for a single open, 265–298 s for 9 at once (local, S3/S4); p50 495 s for 3 bots on the VPS (show `0902670f`). Opens are serialized in the hub at ~16–20 s each. |
+| T−30 min | Create the show in /host (publishes the commitment and the escrow invoices; the sponsor pays them, and the lobby shows "Prize pool locked"). Open /screen/<id> on the projector. Post the join link. |
+| T−10 min | Lobby open; watch "Reached Ready" in /host. First-timers need minutes: ~80 s for a single open, 265–298 s for 9 at once (local, S3/S4). Opens are serialized in the hub at ~16–20 s each. (VPS show `0902670f` p50 495 s includes ~5 min the bots spent unconnected before the keepHubLink fix.) |
 | Start | /host → Start. Each question: Reveal (pays winners) → Next. |
-| End | End → salt + key revealed; players see Cash out / Keep for next show. |
-| After | Proof page `/proof/<id>`; stats from /host; survey link (validation/VALIDATION_KIT.md). |
+| End | Finish → salt + key revealed; players see Cash out / Keep. Escrow tranches of questions that paid out are settled, the rest cancelled (refunded). |
+| After | Proof page `/proof/<id>`; stats from /host; survey link. |
 
 Failure handling: see docs/PAYMENTS.md. Hub down → `systemctl restart gbam-hub`; the server resumes question timers and reconciles in-flight payouts on restart (`resumeShows`, `recover`).
 

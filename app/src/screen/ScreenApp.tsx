@@ -4,6 +4,7 @@ import { getJson, type StateMsg } from "../lib/api";
 import { ckb, ms, short } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
 import { useServerClock } from "../lib/clock";
+import { PoolBadge } from "../lib/PoolBadge";
 
 interface Wave {
   q: number;
@@ -84,6 +85,7 @@ export function ScreenApp({ showId }: { showId: string }) {
             <p>
               {s.total} questions · {s.questionSecs} s each · nothing to install
             </p>
+            <PoolBadge escrow={s.escrow} big />
             <p className="fine mono">answer key committed: {short(s.commitment, 10)}</p>
           </div>
         </div>

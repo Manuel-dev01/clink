@@ -134,6 +134,23 @@ What this means for the product:
 | Android Chrome | | | | | |
 | iPhone Safari | | | | | |
 
+## S6: sponsor escrow with hold invoices (Dec 13, 17:36–17:55 UTC)
+
+Setup: sponsor fnn v0.10.1 (`infra/fnn/sponsor.local.yml`, RPC 8237) opened a private 3,000 CKB channel to the local hub (`connect_peer` to `/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>`, then `open_channel {public: false}`). The hub auto-accepted it: its `open_channel_auto_accept_min_ckb_funding_amount` is 100 CKB and the sponsor's funding minus its 100 CKB reserve is 2,900. Script: `scripts/spikes/escrow.ts`, raw output `spikes/results/escrow.jsonl`. Numbers: PAYMENTS.md "Escrow evidence".
+
+What works as documented:
+- `new_invoice` with `payment_hash` and no `payment_preimage` makes a hold invoice; `parse_invoice` shows the `hash_algorithm` attr (`ckb_hash` when passed). Our hash is `ccc.hashCkb(preimage)` (`server/src/escrow.ts` `hashPreimage`), and fnn accepted the matching preimage in `settle_invoice`.
+- Paid hold invoice: hub `get_invoice` = `Received`, sponsor `get_payment` = `Inflight`, until `settle_invoice` (→ `Paid` / `Success`, the sponsor learns the preimage) or `cancel_invoice` (→ `Cancelled` / `Failed`, `failed_error: "InvoiceCancelled"`).
+
+Where fnn differs from the docs (`research/fiber-v0.10.1/rpc_README.md`):
+- **`cancel_invoice` works on a `Received` (held) invoice.** The docs say "only when invoice is in status `Open` can be canceled". In v0.10.1 it cancelled a held invoice and failed the TLC back to the sender, whose balance was unchanged. The refund path in `server/src/escrow.ts` (`apply`, decision `cancel` with status `held`) relies on this.
+- **Invoice `expiry` does not end a hold.** A hold invoice with a 20 s expiry, paid at once and held for 40 s more, stayed `Received` and could still be settled. Expiry only limits when it can be paid. The real limit on a hold is the TLC's expiry, not tested here (see open issues).
+- While a TLC is held, the sender's `local_balance` still includes it; `offered_tlc_balance` shows the held amount. Only settle moves `local_balance` (`scripts/spikes/escrow.ts` step "whileHeld5s").
+- `settle_invoice` returns (5 ms) before the hub's `get_invoice` shows `Paid`; the escrow loop polls briefly after settle and cancel (`server/src/escrow.ts` `apply`).
+
+Open:
+- A hold over hours (TLC expiry, `final_expiry_delta` default) was not tested; holds here lasted at most 241 s. Create escrowed shows the same day they run.
+
 ## Gate G0 (18:00–19:00)
 
 - [ ] **A:** one-way channel with a grant (default).

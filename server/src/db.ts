@@ -127,6 +127,32 @@ CREATE TABLE IF NOT EXISTS events (
   type TEXT NOT NULL,
   data TEXT NOT NULL
 );
+-- Sponsor escrow: one hold invoice per question ("tranche"), created by the hub. The preimage is
+-- generated here and stays secret until the tranche is settled (docs/PAYMENTS.md, "Sponsor escrow").
+CREATE TABLE IF NOT EXISTS escrow_tranches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id TEXT NOT NULL REFERENCES shows(id),
+  n INTEGER NOT NULL,              -- question index this tranche backs
+  amount INTEGER NOT NULL,         -- shannons
+  payment_hash TEXT NOT NULL UNIQUE, -- ckb_hash (blake2b-256) of the preimage
+  preimage TEXT NOT NULL,          -- SECRET until settled
+  invoice TEXT,                    -- encoded invoice; NULL until the hub has created it
+  description TEXT NOT NULL,
+  -- creating | open | held | settled | cancelled | expired
+  status TEXT NOT NULL,
+  decision TEXT,                   -- settle | cancel, fixed when the show ends
+  reason TEXT,                     -- why that decision
+  error TEXT,                      -- last error talking to the hub
+  sponsor_sent_at INTEGER,         -- demo path: when the server asked the sponsor node to pay
+  sponsor_status TEXT,             -- demo path: sponsor's get_payment status
+  created_at INTEGER NOT NULL,
+  held_at INTEGER,
+  decided_at INTEGER,
+  settled_at INTEGER,
+  cancelled_at INTEGER,
+  UNIQUE (show_id, n)
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS answers_invoice_hash ON answers(invoice_hash) WHERE invoice_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS events_show ON events(show_id, id);
 CREATE INDEX IF NOT EXISTS payouts_status ON payouts(status);

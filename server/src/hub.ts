@@ -91,7 +91,18 @@ export const hub = {
   getInvoice: (payment_hash: string) =>
     rpc<{ invoice_address: string; invoice: ParsedInvoice; status: InvoiceStatus }>("get_invoice", { payment_hash }),
   settleInvoice: (payment_hash: string, payment_preimage: string) => rpc<null>("settle_invoice", { payment_hash, payment_preimage }),
-  cancelInvoice: (payment_hash: string) => rpc<unknown>("cancel_invoice", { payment_hash }),
+  cancelInvoice: (payment_hash: string) =>
+    rpc<{ invoice_address: string; invoice: ParsedInvoice; status: InvoiceStatus }>("cancel_invoice", { payment_hash }),
+};
+
+/**
+ * The sponsor's node (demo path only: we run the sponsor). A third-party sponsor pays the tranche
+ * invoices from their own node instead, and the server never talks to it.
+ */
+export const sponsorNode = {
+  nodeInfo: () => rpc<{ pubkey: string }>("node_info", undefined, config.sponsorRpc),
+  sendPayment: (invoice: string) => rpc<Payment>("send_payment", { invoice }, config.sponsorRpc),
+  getPayment: (payment_hash: string) => rpc<Payment>("get_payment", { payment_hash }, config.sponsorRpc),
 };
 
 export function invoiceAttr<T = unknown>(inv: ParsedInvoice, key: string): T | undefined {

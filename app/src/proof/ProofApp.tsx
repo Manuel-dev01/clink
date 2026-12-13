@@ -23,8 +23,33 @@ interface Proof {
   payouts: { id: number; q: number; pubkey: string; amount: number; status: string; attempts: number; method: string | null; paymentHash: string | null; preimage: string | null; latencyMs: number | null; reason: string | null }[];
   attempts: { payout_id: number; n: number; method: string; payment_hash: string | null; status: string; error: string | null }[];
   channels: { pubkey: string; channel_id: string | null; channel_outpoint: string | null; grant_tx: string | null; close_tx: string | null; stage: string }[];
+  escrow: Tranche[];
   events: { id: number; ts: number; type: string; data: any }[];
 }
+interface Tranche {
+  n: number;
+  amount: number;
+  paymentHash: string;
+  invoice: string | null;
+  description: string;
+  status: "creating" | "open" | "held" | "settled" | "cancelled" | "expired";
+  decision: "settle" | "cancel" | null;
+  reason: string | null;
+  createdAt: number;
+  heldAt: number | null;
+  settledAt: number | null;
+  cancelledAt: number | null;
+  preimage: string | null;
+}
+const STATUS_LABEL: Record<Tranche["status"], string> = {
+  creating: "creating",
+  open: "open (not paid)",
+  held: "paid, held",
+  settled: "settled",
+  cancelled: "cancelled",
+  expired: "expired",
+};
+const hhmmss = (t: number | null) => (t ? new Date(t).toISOString().slice(11, 19) + " UTC" : "–");
 
 const enc = (h: string) => ccc.bytesFrom(h);
 async function preimageMatches(preimage: string, hash: string) {
@@ -39,6 +64,7 @@ export function ProofApp({ showId }: { showId: string }) {
   const [err, setErr] = useState("");
   const [verify, setVerify] = useState<null | { ok: boolean; computed: string }>(null);
   const [pre, setPre] = useState<Record<number, string | null>>({});
+  const [escPre, setEscPre] = useState<Record<number, string | null>>({});
 
   useEffect(() => {
     const load = () => getJson<Proof>(`/api/shows/${showId}/proof`).then(setP).catch((e) => setErr(e.message));
@@ -53,6 +79,9 @@ export function ProofApp({ showId }: { showId: string }) {
       const out: Record<number, string | null> = {};
       for (const po of p.payouts) if (po.preimage && po.paymentHash) out[po.id] = await preimageMatches(po.preimage, po.paymentHash);
       setPre(out);
+      const esc: Record<number, string | null> = {};
+      for (const t of p.escrow ?? []) if (t.preimage) esc[t.n] = await preimageMatches(t.preimage, t.paymentHash);
+      setEscPre(esc);
     })();
   }, [p]);
 
@@ -188,8 +217,10 @@ export function ProofApp({ showId }: { showId: string }) {
         </details>
       </section>
 
+      {p.escrow?.length > 0 && <EscrowSection tranches={p.escrow} commitment={s.commitment} pre={escPre} />}
+
       <section className="card wide">
-        <h2>4. Channels on CKB testnet</h2>
+        <h2>5. Channels on CKB testnet</h2>
         <p className="fine">
           {s.oneWay ? "One-way" : "Two-way"} channels from the hub to each player. Before opening one, the hub grants the player's wallet 162 CKB: the player's side of the channel must lock its own 100 CKB reserve and keep a valid change cell. The player keeps the grant; the reserve comes back with the winnings at cash-out.
         </p>
@@ -223,7 +254,7 @@ export function ProofApp({ showId }: { showId: string }) {
       </section>
 
       <section className="card wide">
-        <h2>5. Event log</h2>
+        <h2>6. Event log</h2>
         <details>
           <summary>{p.events.length} events</summary>
           <ul className="mono fine events">
@@ -240,11 +271,78 @@ export function ProofApp({ showId }: { showId: string }) {
         <h2>Live vs mocked</h2>
         <ul>
           <li>Live on CKB testnet: the hub node, each player's browser node, channels, payouts, grants, cash-outs.</li>
+          <li>Sponsor escrow: real hold invoices over a real sponsor → hub channel on testnet. In our shows we run the sponsor's node ourselves.</li>
           <li>Prizes: testnet CKB, no money value.</li>
           <li>Grading: a trusted host, made checkable by the commitment above.</li>
           <li>Bots, if any took part in a load test, are labelled as such in the show title and device mix.</li>
         </ul>
       </section>
     </div>
+  );
+}
+
+function EscrowSection({ tranches, commitment, pre }: { tranches: Tranche[]; commitment: string; pre: Record<number, string | null> }) {
+  const sum = (st: Tranche["status"][]) => tranches.filter((t) => st.includes(t.status)).reduce((a, t) => a + t.amount, 0);
+  const bound = tranches.every((t) => t.description.includes(`H=${commitment}`));
+  return (
+    <section className="card wide">
+      <h2>4. Sponsor escrow</h2>
+      <p className="fine">
+        Before the show, the sponsor paid one hold invoice per question to the hub. A held payment is locked in the sponsor → hub channel: the sponsor
+        cannot spend or withdraw it, and it only moves to the hub when the host reveals the preimage, which the show server generated and kept
+        secret until then. At the end the host settles the tranches of questions that paid out and cancels the rest, which returns them to the
+        sponsor. The sponsor trusts the host to cancel unused tranches; this table shows which were settled and why. Each invoice description
+        carries the answer-key commitment H{bound ? " (checked: all match the commitment above)" : ""}. "✓" means the preimage hashes (CKB blake2b)
+        to the payment hash, checked in your browser.
+      </p>
+      <div className="stats">
+        <div className="stat"><div className="stat-v">{ckb(sum(["open", "held", "settled", "cancelled", "expired", "creating"]))}</div><div className="stat-k">pool, CKB ({tranches.length} tranches)</div></div>
+        <div className="stat"><div className="stat-v">{ckb(sum(["held"]))}</div><div className="stat-k">held now</div></div>
+        <div className="stat"><div className="stat-v">{ckb(sum(["settled"]))}</div><div className="stat-k">settled to the hub</div></div>
+        <div className="stat"><div className="stat-v">{ckb(sum(["cancelled"]))}</div><div className="stat-k">cancelled (refunded / never paid)</div></div>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Q</th>
+              <th>CKB</th>
+              <th>Status</th>
+              <th>Held at</th>
+              <th>Settled / cancelled at</th>
+              <th>Payment hash</th>
+              <th>Preimage</th>
+              <th>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tranches.map((t) => (
+              <tr key={t.n}>
+                <td>{t.n + 1}</td>
+                <td>{ckb(t.amount)}</td>
+                <td className={`escrow-st ${t.status}`}>{STATUS_LABEL[t.status]}</td>
+                <td>{hhmmss(t.heldAt)}</td>
+                <td>{hhmmss(t.settledAt ?? t.cancelledAt)}</td>
+                <td className="mono" title={t.paymentHash}>{short(t.paymentHash, 6)}</td>
+                <td className="mono" title={t.preimage ?? "secret until settled"}>
+                  {t.preimage ? short(t.preimage, 6) : "secret"} {t.preimage && (pre[t.n] ? <span className="ok-line">✓</span> : pre[t.n] === null ? <span className="err">✗</span> : "")}
+                </td>
+                <td className="fine">{t.reason ?? "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details>
+        <summary>Invoices</summary>
+        <ul className="mono fine">
+          {tranches.map((t) => (
+            <li key={t.n} className="break">
+              Q{t.n + 1}: {t.description} · {t.invoice ?? "–"}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
   );
 }
