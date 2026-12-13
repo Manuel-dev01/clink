@@ -13,6 +13,7 @@ type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "
 interface PayoutMsg {
   payoutId: number;
   showId?: string;
+  pubkey?: string; // set on the show-wide copy every watcher of the show receives
   q: number;
   amount: number;
   status: string;
@@ -38,10 +39,11 @@ export function PlayerApp({ showId }: { showId: string }) {
   const [fatal, setFatal] = useState("");
   const lock = useWalletLock(joined && !problem);
   const w = useWalletNode(joined && !problem && lock === "held" && !fatal);
-  const { wallet, walletRef, cfg, channel, refreshChannel } = w;
+  const { wallet, walletRef, cfg, channel, refreshChannel, hubPeer } = w;
   const [state, setState] = useState<StateMsg | null>(null);
   const [stage, setStage] = useState<{ stage: Stage; detail: string | null; grantTx: string | null; channelId: string | null }>({ stage: "new", detail: null, grantTx: null, channelId: null });
   const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [answersKnown, setAnswersKnown] = useState(false); // my_answers received (after a reload)
   const [pending, setPending] = useState<number | null>(null);
   const [payouts, setPayouts] = useState<Record<number, PayoutMsg>>({});
   const [notice, setNotice] = useState("");
@@ -60,7 +62,16 @@ export function PlayerApp({ showId }: { showId: string }) {
     l.onStatus(setConnected);
     l.on(onMessage);
     l.greet({ t: "hello", showId, pubkey: wallet.node.pubkey, address: wallet.node.address, name: lsGet("gbam-name") || name });
-    return () => l.close();
+    // Tell the server when this page is hidden: it holds prizes until the page is back, because a
+    // payment the node can't answer within 30 s makes the hub force-close the channel.
+    const sendVis = () => l.send({ t: "visibility", visible: document.visibilityState !== "hidden" });
+    const offStatus = l.onStatus((up) => up && sendVis());
+    document.addEventListener("visibilitychange", sendVis);
+    return () => {
+      offStatus();
+      document.removeEventListener("visibilitychange", sendVis);
+      l.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallet]);
 
@@ -88,6 +99,12 @@ export function PlayerApp({ showId }: { showId: string }) {
         setStage({ stage: m.stage, detail: m.detail, grantTx: m.grantTx, channelId: m.channelId });
         if (m.stage === "ready") refreshChannel();
         break;
+      case "hub_peer":
+        hubPeer(!!m.connected);
+        break;
+      case "hub_ok":
+        setState((s) => (s ? { ...s, show: { ...s.show, hubOk: !!m.ok } } : s));
+        break;
       case "grant_sent":
         setStage((s) => ({ ...s, grantTx: m.txHash }));
         break;
@@ -99,6 +116,7 @@ export function PlayerApp({ showId }: { showId: string }) {
         break;
       case "my_answers":
         setAnswers(Object.fromEntries((m.answers as { q: number; choice: number }[]).map((a) => [a.q, a.choice])));
+        setAnswersKnown(true);
         break;
       case "answer_ok":
         setAnswers((a) => ({ ...a, [m.q]: m.choice }));
@@ -107,6 +125,9 @@ export function PlayerApp({ showId }: { showId: string }) {
       case "payout": {
         const po = m as unknown as PayoutMsg;
         if (po.showId && po.showId !== showId) break; // a late result from another show
+        // The show's own feed (for the big screen and host) also reaches players: other players'
+        // payouts carry their pubkey. Only ours count here.
+        if (po.pubkey && po.pubkey !== walletRef.current?.node.pubkey) break;
         setPayouts((p) => ({ ...p, [po.q]: po }));
         // Replays (sent again on every hello) update the screen but don't celebrate twice.
         if (po.status === "success" && !po.replay) {
@@ -303,7 +324,7 @@ export function PlayerApp({ showId }: { showId: string }) {
               );
             })}
           </div>
-          <ResultLine q={q.q} answers={answers} pending={pending} reveal={reveal ?? null} payout={payouts[q.q]} ready={ready} phase={show.phase} />
+          <ResultLine known={answersKnown} q={q.q} answers={answers} pending={pending} reveal={reveal ?? null} payout={payouts[q.q]} ready={ready} phase={show.phase} />
           {stage.stage === "failed" ? (
             <p className="fine err">
               Couldn't open your prize channel{stage.detail ? `: ${stage.detail}` : ""}. Your right answers are still recorded.{" "}
@@ -420,8 +441,9 @@ function Explainer() {
   );
 }
 
-function ResultLine(p: { q: number; answers: Record<number, number>; pending: number | null; reveal: StateMsg["reveal"]; payout?: PayoutMsg; ready: boolean; phase: string }) {
+function ResultLine(p: { known: boolean; q: number; answers: Record<number, number>; pending: number | null; reveal: StateMsg["reveal"]; payout?: PayoutMsg; ready: boolean; phase: string }) {
   const mine = p.answers[p.q];
+  if (!p.known) return <p className="result">…</p>;
   if (p.pending != null) return <p className="result">Locking in…</p>;
   if (p.reveal?.q !== p.q) return <p className="result">{mine != null ? "Locked in. Wait for the reveal…" : p.phase === "question" ? "Tap your answer" : "Time's up"}</p>;
   if (mine == null) return <p className="result">No answer this time.</p>;
@@ -434,9 +456,15 @@ function ResultLine(p: { q: number; answers: Record<number, number>; pending: nu
   if (po.status === "waiting")
     return (
       <p className="result right-t">
-        {po.attempts > 0 ? "Right! The first payment try failed; it's retried as soon as your wallet is reachable." : "Right! Paid as soon as your channel is ready."}
+        {po.attempts > 0
+          ? "Right! The first payment try failed; it's retried as soon as your wallet is reachable."
+          : p.ready
+            ? "Right! Paid as soon as your wallet is reachable (keep this tab open and in front)."
+            : "Right! Paid as soon as your channel is ready."}
       </p>
     );
+  if (po.status === "inflight" && po.reason)
+    return <p className="result right-t">Right! The payment is still in flight ({po.reason}). It's on the proof page.</p>;
   return <p className="result right-t">Right! Paying… {po.attempts > 1 && <small>(try {po.attempts})</small>}</p>;
 }
 

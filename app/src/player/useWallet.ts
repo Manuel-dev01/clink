@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson, type AppConfig } from "../lib/api";
 import { RESERVE_CKB, startPlayerNode } from "../lib/fiberNode";
 import { bootErrorText } from "./env";
-import { hubChannel, keepHubLink, type ChannelView, type Wallet } from "./node";
+import { hubChannel, keepHubLink, type ChannelView, type HubLink as Link, type Wallet } from "./node";
 
 export const WALLET_SLOT = "main";
 const LOCK = "gbam-wallet";
@@ -70,6 +70,9 @@ export function useWalletNode(enabled: boolean) {
   // undefined = not read yet; null = no channel with the hub
   const [channel, setChannel] = useState<ChannelView | null | undefined>(undefined);
   const walletRef = useRef<Wallet | null>(null);
+  const linkRef = useRef<Link | null>(null);
+  /** Feed the show server's view of the hub link (`hub_peer` messages) to the redialer. */
+  const hubPeer = useCallback((connected: boolean) => linkRef.current?.remote(connected), []);
 
   const refreshChannel = useCallback(async () => {
     const w = walletRef.current;
@@ -84,7 +87,6 @@ export function useWalletNode(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let stop = false;
-    let unlink: (() => void) | undefined;
     (async () => {
       setBoot("booting");
       try {
@@ -99,7 +101,8 @@ export function useWalletNode(enabled: boolean) {
         if (stop) return;
         const w: Wallet = { node, hubPubkey: c.hubPubkey };
         walletRef.current = w;
-        unlink = keepHubLink(w, c.hubAddr, (up) => setHubLink((prev) => (up ? "up" : prev === "connecting" ? "connecting" : "down")));
+        if (import.meta.env.DEV) (window as unknown as { __gbamWallet?: Wallet }).__gbamWallet = w; // for scripts/bots
+        linkRef.current = keepHubLink(w, c.hubAddr, (up) => setHubLink((prev) => (up ? "up" : prev === "connecting" ? "connecting" : "down")));
         setWallet(w);
         setBoot("up");
       } catch (e) {
@@ -110,7 +113,7 @@ export function useWalletNode(enabled: boolean) {
     })();
     return () => {
       stop = true;
-      unlink?.();
+      linkRef.current?.stop();
     };
   }, [enabled]);
 
@@ -121,5 +124,5 @@ export function useWalletNode(enabled: boolean) {
     return () => clearInterval(id);
   }, [boot, refreshChannel]);
 
-  return { boot, bootError, cfg, wallet, walletRef, hubLink, channel, setChannel, refreshChannel };
+  return { boot, bootError, cfg, wallet, walletRef, hubLink, hubPeer, channel, setChannel, refreshChannel };
 }

@@ -38,6 +38,17 @@ export function CashOut(p: {
   }
 
   if (channel === undefined) return <p className="fine">Reading your prize channel…</p>;
+  if (channel?.closeTx && channel.forced)
+    return (
+      <p className="warn-t">
+        Your prize channel was force-closed (
+        <a href={txUrl(channel.closeTx)} target="_blank" rel="noreferrer">
+          {short(channel.closeTx)}
+        </a>
+        ), usually because this wallet went offline while a prize was on its way. What it held is settled on-chain to your
+        address after the channel's safety delay; a new channel is opened for your next prizes.
+      </p>
+    );
   if (channel?.closeTx)
     return (
       <p className="cashed">
@@ -72,7 +83,9 @@ export function CashOut(p: {
           )}
         </div>
       )}
-      {!hubUp && <p className="fine warn-t">Cash-out needs the prize hub online. Reconnecting to it…</p>}
+      {!hubUp && (
+        <p className="fine warn-t">Cash-out needs the prize hub online. {p.hubLink === "down" ? "Reconnecting to it…" : "Connecting to it…"}</p>
+      )}
       {cash === "kept" && <p className="fine">Your channel stays open: next show, you're ready in seconds. Don't clear this site's data, or the wallet is lost.</p>}
       {err && <p className="err">{err}</p>}
     </div>

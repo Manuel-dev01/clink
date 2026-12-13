@@ -22,6 +22,8 @@ export interface ChannelView {
   local: number; // what the player can cash out from the channel (excludes the reserve)
   outpoint: string | null;
   closeTx: string | null;
+  /** Closed uncooperatively (force close), not by the player's cash-out. */
+  forced: boolean;
 }
 
 export async function hubChannel(w: Wallet, includeClosed = false): Promise<ChannelView | null> {
@@ -36,6 +38,7 @@ export async function hubChannel(w: Wallet, includeClosed = false): Promise<Chan
     local: Number(BigInt(c.local_balance)),
     outpoint: c.channel_outpoint ?? null,
     closeTx: c.shutdown_transaction_hash ?? null,
+    forced: /UNCOOPERATIVE/.test(c.state?.state_flags ?? ""),
   };
 }
 
@@ -45,18 +48,39 @@ export async function hubChannel(w: Wallet, includeClosed = false): Promise<Chan
  * hub's open_channel fails with "Peer not found". Seen on the first VPS run: 3 bots loaded the
  * page while nginx restarted and never connected. Check every `everyMs` and redial when missing.
  */
-export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean) => void, everyMs = 5000): () => void {
+export interface HubLink {
+  stop(): void;
+  /**
+   * What the hub sees (from the show server's `hub_peer` message). A browser node can keep a dead
+   * link in its own list_peers for ~50 s after the socket died (measured, SPIKES.md), which is
+   * longer than fnn's 30 s before it force-closes a channel with an unacked payment. When the hub
+   * says it doesn't see us for REMOTE_GRACE_MS while our node still lists it, drop and redial.
+   */
+  remote(connected: boolean): void;
+}
+
+const REMOTE_GRACE_MS = 5000;
+
+export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean) => void, everyMs = 5000): HubLink {
   let last: boolean | undefined;
   let busy = false;
+  let remoteDownSince: number | null = null;
+  let stopped = false;
   const tick = async () => {
-    if (busy) return;
+    if (busy || stopped) return;
     busy = true;
     try {
       const r = await w.node.fiber.invokeCommand("list_peers", []);
-      const up = ((r?.peers ?? []) as { pubkey: string }[]).some((p) => p.pubkey === w.hubPubkey);
+      const listed = ((r?.peers ?? []) as { pubkey: string }[]).some((p) => p.pubkey === w.hubPubkey);
+      const stale = listed && remoteDownSince != null && Date.now() - remoteDownSince >= REMOTE_GRACE_MS;
+      const up = listed && !stale;
       if (up !== last) onChange?.(up);
       last = up;
-      if (!up) await w.node.fiber.invokeCommand("connect_peer", [{ address: hubAddr }]).catch(() => {});
+      if (stale) {
+        await w.node.fiber.invokeCommand("disconnect_peer", [{ pubkey: w.hubPubkey }]).catch(() => {});
+        remoteDownSince = Date.now(); // give the redial a full grace period before judging again
+      }
+      if (!listed || stale) await w.node.fiber.invokeCommand("connect_peer", [{ address: hubAddr }]).catch(() => {});
     } catch {
       /* node busy; try next tick */
     } finally {
@@ -65,7 +89,19 @@ export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean)
   };
   const id = setInterval(tick, everyMs);
   tick();
-  return () => clearInterval(id);
+  return {
+    stop() {
+      stopped = true;
+      clearInterval(id);
+    },
+    remote(connected) {
+      if (connected) remoteDownSince = null;
+      else if (remoteDownSince == null) {
+        remoteDownSince = Date.now();
+        setTimeout(tick, REMOTE_GRACE_MS + 100);
+      }
+    },
+  };
 }
 
 /** Cooperative close: winnings + the 100 CKB reserve go to the player's own address. */
