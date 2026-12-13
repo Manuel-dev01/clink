@@ -43,5 +43,18 @@ export const config = {
   /** Max attempts per payout: the first try plus at most two retries. */
   payoutMaxAttempts: 3,
   invoiceWaitMs: Number(env("INVOICE_WAIT_MS", "15000")),
+
+  /** Sponsor escrow (docs/PAYMENTS.md, "Sponsor escrow"): one hold invoice per question, created by the hub. Opt-in. */
+  escrow: env("ESCROW", "false") === "true",
+  /** Tranche = prize × min(max players, this). Ignored when ESCROW_TRANCHE_CKB is set. */
+  escrowCoverWinners: Number(env("ESCROW_COVER_WINNERS", "10")),
+  /** Fixed tranche size in CKB (optional). */
+  escrowTrancheShannons: Math.round(Number(env("ESCROW_TRANCHE_CKB", "0")) * CKB),
+  /** How long the sponsor has to pay a tranche invoice. */
+  escrowInvoiceExpirySecs: Number(env("ESCROW_INVOICE_EXPIRY_SECS", String(24 * 3600))),
+  /** The sponsor's fnn JSON-RPC (demo: we run the sponsor node). Localhost / private network only. */
+  sponsorRpc: env("SPONSOR_RPC", "http://127.0.0.1:8237"),
+  /** Demo path: the server pays the tranche invoices from the sponsor node. Off = a third party pays them. */
+  sponsorAutopay: env("SPONSOR_AUTOPAY", "true") === "true",
 };
 export const SHANNONS_PER_CKB = CKB;

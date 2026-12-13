@@ -12,6 +12,7 @@ import { checkInvoice } from "./invoices.ts";
 import { notify } from "./notify.ts";
 import { createPayouts } from "./payouts.ts";
 import { hubState } from "./hubState.ts";
+import { escrowSummary, kick as kickEscrow } from "./escrow.ts";
 
 export interface ShowRow {
   id: string;
@@ -86,6 +87,7 @@ export function publicState(s: ShowRow) {
       answered,
       maxPlayers: s.max_players,
       hubOk: hubState.ok,
+      escrow: escrowSummary(s.id),
     },
     question: cur && s.phase !== "lobby" && s.phase !== "ended" ? { q: s.current_q, text: cur.text, choices: cur.choices } : null,
     reveal: s.phase === "reveal" && cur ? revealData(s, s.current_q) : null,
@@ -249,6 +251,8 @@ export function end(showId: string) {
   logEvent(showId, "key_revealed", { salt: s.salt, questions: qs, commitment: s.commitment });
   notify.show(showId, { t: "show_end", commitment: s.commitment, salt: s.salt, questions: qs });
   broadcast(getShow(showId)!);
+  // Escrow: settle the tranches whose questions paid out, cancel the rest (escrow.ts, restart-safe).
+  kickEscrow();
 }
 
 /** Proof-page data: secrets only once the show has ended. */

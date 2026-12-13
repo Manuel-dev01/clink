@@ -10,10 +10,11 @@ import { hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
 import { payoutsFor, receiveFreshInvoice, startPayouts } from "./payouts.ts";
 import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, ShowError, start, type ShowRow } from "./show.ts";
-import { registry, type Sink } from "./notify.ts";
+import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
 import { checkInvoice } from "./invoices.ts";
+import { escrowInvoices, escrowProof, onEscrowChange, setupEscrow, startEscrow } from "./escrow.ts";
 
 const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000 });
 await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
@@ -98,7 +99,13 @@ app.get<{ Params: { id: string } }>("/api/shows/:id/proof", async (req) => {
        FROM payout_attempts a JOIN payouts p ON p.id = a.payout_id WHERE p.show_id = ? ORDER BY a.payout_id, a.n`,
     )
     .all(s.id);
-  return { show: proofData(s), stats: showStats(s.id), payouts, attempts, channels, events: eventsFor(s.id) };
+  return { show: proofData(s), stats: showStats(s.id), payouts, attempts, channels, escrow: escrowProof(s.id), events: eventsFor(s.id) };
+});
+
+// The tranche invoices, for a sponsor who pays them from their own node (scripts/sponsor-pay.ts).
+app.get<{ Params: { id: string } }>("/api/shows/:id/escrow", async (req) => {
+  const s = mustShow(req.params.id);
+  return { showId: s.id, commitment: s.commitment, tranches: escrowInvoices(s.id) };
 });
 
 app.get<{ Params: { id: string } }>("/api/shows/:id/leaderboard", async (req) => {
@@ -125,7 +132,8 @@ app.get("/api/host/shows", async (req) => {
 app.post<{ Body: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number } }>("/api/host/shows", async (req) => {
   requireHost(req);
   const s = createShow(req.body);
-  return publicState(s);
+  await setupEscrow(s, (JSON.parse(s.questions_json) as unknown[]).length);
+  return publicState(getShow(s.id)!);
 });
 
 for (const action of ["start", "reveal", "next", "end"] as const) {
@@ -275,4 +283,9 @@ recoverOnboarding();
 resumeShows();
 startOnboarding();
 await startPayouts();
+onEscrowChange((id) => {
+  const s = getShow(id);
+  if (s) notify.show(id, publicState(s));
+});
+startEscrow();
 await app.listen({ port: config.port, host: config.host });
