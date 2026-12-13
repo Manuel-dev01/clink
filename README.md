@@ -16,3 +16,16 @@ This folder is for the Fiber Network Product Hackathon. Submissions close **Fri 
 | `research/` | Copied docs, plus a snapshot of Fiber's source (develop @ b417b1d), competitor READMEs and the GitHub scan |
 
 This README is a folder index. The project README for judges gets written in your own words on Day 4.
+
+## Docs
+
+Live (CKB testnet): https://gbam.45-32-179-191.sslip.io
+
+| File | What it's for |
+|---|---|
+| `docs/ARCHITECTURE.md` | Components, flows, data stores, ports, trust model, the reserve-grant and auto-accept findings |
+| `docs/PAYMENTS.md` | Payout states, retry rules, measured latencies |
+| `docs/RUNBOOK.md` | Local dev, VPS deploy, running a show, troubleshooting |
+| `docs/LIVE-VS-MOCKED.md` | What runs live on testnet, what is simulated, what is not built |
+| `docs/AI-USAGE.md` | How AI was used in the build |
+| `docs/VALIDATION.md`, `docs/MARKET-GTM.md`, `docs/ROADMAP.md` | Skeletons for the owner to fill |
