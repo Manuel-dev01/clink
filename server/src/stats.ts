@@ -9,7 +9,7 @@ export function pct(xs: number[], p: number): number | null {
 
 function deviceOf(ua: string | null): string {
   if (!ua) return "unknown";
-  if (/HeadlessChrome|GbamBot/i.test(ua)) return "bot";
+  if (/HeadlessChrome|ClinkBot|GbamBot/i.test(ua)) return "bot";
   if (/iPhone|iPad/i.test(ua)) return "iOS";
   if (/Android/i.test(ua)) return "Android";
   if (/Windows|Macintosh|Linux|CrOS/i.test(ua)) return "desktop";

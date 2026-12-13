@@ -7,7 +7,7 @@ export function Shell({ children, connected, balance }: { children: React.ReactN
   return (
     <div className="player">
       <header className="bar">
-        <span className="logo-sm">Gbam!</span>
+        <span className="logo-sm">Clink!</span>
         {balance != null && <span className="bal">{ckb(balance)} CKB</span>}
         {connected === false && <span className="pill warn">reconnecting to the show…</span>}
       </header>
@@ -29,7 +29,7 @@ export function BusyTab() {
   return (
     <Shell>
       <div className="card center busy-tab">
-        <h2>Gbam! is open in another tab</h2>
+        <h2>Clink! is open in another tab</h2>
         <p>Your wallet can only run in one tab at a time. Close the other tab: this one takes over by itself.</p>
       </div>
     </Shell>
@@ -42,7 +42,7 @@ export function Unsupported({ problem }: { problem: EnvProblem }) {
       <div className="card center unsupported">
         <h2>{problem.title}</h2>
         <p>{problem.detail}</p>
-        <p className="fine">Gbam! runs a real Fiber payment node inside the page; that needs a recent browser with cross-origin isolation.</p>
+        <p className="fine">Clink! runs a real Fiber payment node inside the page; that needs a recent browser with cross-origin isolation.</p>
       </div>
     </Shell>
   );

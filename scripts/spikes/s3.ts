@@ -85,7 +85,7 @@ try {
   }
 
   // 3. invoice payout
-  const inv = await call(page, "new_invoice", { amount: hex(10n * S), currency: "Fibt", description: "gbam spike q1", expiry: "0xe10" });
+  const inv = await call(page, "new_invoice", { amount: hex(10n * S), currency: "Fibt", description: "clink spike q1", expiry: "0xe10" });
   const tPay = Date.now();
   let pay = await rpc("send_payment", { invoice: inv.invoice_address });
   while (pay.status === "Created" || pay.status === "Inflight") {

@@ -66,7 +66,7 @@ export function ScreenApp({ showId }: { showId: string }) {
   return (
     <div className="screen">
       <header className="screen-bar">
-        <span className="logo-sm">Gbam!</span>
+        <span className="logo-sm">Clink!</span>
         <span>{s.title}</span>
         <span>
           {s.players} players · {s.ready} ready

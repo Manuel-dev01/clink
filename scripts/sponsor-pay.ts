@@ -53,7 +53,7 @@ for (const t of esc.tranches) {
     invoice.currency !== "Fibt" && `currency ${invoice.currency}`,
     BigInt(invoice.amount ?? 0) !== BigInt(t.amount) && `amount ${invoice.amount}`,
     invoice.data.payment_hash !== t.paymentHash && "payment hash",
-    !desc.includes(`Gbam! ${showId} `) && "description does not name the show",
+    !desc.includes(`Clink! ${showId} `) && "description does not name the show",
     !desc.includes(`H=${esc.commitment}`) && "description does not carry the commitment",
   ].filter(Boolean);
   if (problems.length) {

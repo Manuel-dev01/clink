@@ -1,5 +1,5 @@
 {
-  "name": "gbam",
+  "name": "clink",
   "private": true,
   "workspaces": ["app", "server", "scripts"],
   "scripts": {

@@ -52,7 +52,7 @@ export function WalletApp() {
       <Shell>
         <div className="card center">
           <h2>No wallet in this browser yet</h2>
-          <p>Your Gbam! wallet is created the first time you join a show, and lives in this browser only.</p>
+          <p>Your Clink! wallet is created the first time you join a show, and lives in this browser only.</p>
           <p className="fine">Scan the QR code on the host's screen to join one. {back}</p>
         </div>
       </Shell>

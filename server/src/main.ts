@@ -1,4 +1,4 @@
-// Gbam! show server: HTTP API + WebSocket, show engine, onboarding, payouts.
+// Clink! show server: HTTP API + WebSocket, show engine, onboarding, payouts.
 import Fastify from "fastify";
 import websocket from "@fastify/websocket";
 import fstatic from "@fastify/static";

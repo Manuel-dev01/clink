@@ -1,5 +1,5 @@
 {
-  "name": "@gbam/server",
+  "name": "@clink/server",
   "private": true,
   "type": "module",
   "scripts": {

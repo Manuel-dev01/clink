@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-time setup of a fresh Ubuntu 24.04 VPS for Gbam! (testnet). Run as root:
-#   APP_DOMAIN=gbam.example.com HUB_DOMAIN=hub.example.com [EMAIL=you@example.com] bash infra/setup-vps.sh
+# One-time setup of a fresh Ubuntu 24.04 VPS for Clink! (testnet). Run as root:
+#   APP_DOMAIN=clink.example.com HUB_DOMAIN=hub.example.com [EMAIL=you@example.com] bash infra/setup-vps.sh
 # EMAIL is optional; without it certbot registers with no contact address.
 # Prerequisites: DNS A records for both domains point at this VPS; the repo is at /opt/gbam.
 # Keys: put the hub key at /opt/gbam/data/hub/ckb/key and the treasury key at

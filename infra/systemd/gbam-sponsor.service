@@ -1,5 +1,5 @@
 [Unit]
-Description=Gbam! demo sponsor node for the prize escrow (fnn v0.10.1, CKB testnet)
+Description=Clink! demo sponsor node for the prize escrow (fnn v0.10.1, CKB testnet)
 After=network-online.target gbam-hub.service
 Wants=network-online.target
 

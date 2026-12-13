@@ -2,7 +2,7 @@
 
 CKB testnet only. Versions pinned: fnn v0.10.1 (tag commit `d9b6bbd`), `@nervosnetwork/fiber-js` 0.10.1 (DECISIONS.md, `app/package.json`).
 
-Live deployment: https://gbam.45-32-179-191.sslip.io (app) and `hub.45-32-179-191.sslip.io` (hub WSS). Vultr vc2-1c-2gb, London, Ubuntu 24.04 (DECISIONS.md).
+Live deployment: https://clink.45-32-179-191.sslip.io (app) and `hub.45-32-179-191.sslip.io` (hub WSS). Vultr vc2-1c-2gb, London, Ubuntu 24.04 (DECISIONS.md).
 
 ## 1. Components
 

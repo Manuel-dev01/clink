@@ -1,4 +1,4 @@
-# Gbam!: project details
+# Clink!: project details
 
 These are notes for the CKBoost project-details quest and the final submission.
 
@@ -36,7 +36,7 @@ Crypto quest platforms reach many people but suffer from airdrop hunters and use
 
 ## How it uses Fiber
 
-| Fiber piece | What it does in Gbam! |
+| Fiber piece | What it does in Clink! |
 |---|---|
 | One-way channels | Carry prizes from the host to each player |
 | fiber-js 0.10.1 | A Fiber node in the browser, as the player's wallet |

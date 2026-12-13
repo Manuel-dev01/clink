@@ -16,7 +16,7 @@ Tool: Claude Code (Anthropic). TODO(owner): model(s) and plan used; whether the 
 
 ## Decisions recorded as the owner's
 
-From DECISIONS.md: build Gbam! as the entry; Gate G0 option A; solo team; VPS choice (Vultr, budget); sslip.io domains.
+From DECISIONS.md: build Clink! as the entry; Gate G0 option A; solo team; VPS choice (Vultr, budget); sslip.io domains.
 
 ## Limits of this record
 

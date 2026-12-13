@@ -158,7 +158,7 @@ export function PlayerApp({ showId }: { showId: string }) {
     const wl = walletRef.current;
     if (!wl) return;
     try {
-      preInvoice.current = { q, invoice: await makeInvoice(wl, prize, `Gbam! ${showId} Q${q + 1}`) };
+      preInvoice.current = { q, invoice: await makeInvoice(wl, prize, `Clink! ${showId} Q${q + 1}`) };
     } catch {
       preInvoice.current = null;
     }
@@ -168,7 +168,7 @@ export function PlayerApp({ showId }: { showId: string }) {
     const wl = walletRef.current;
     if (!wl) return;
     try {
-      const invoice = await makeInvoice(wl, m.amount, `Gbam! ${m.showId ?? showId} Q${m.q + 1} retry`);
+      const invoice = await makeInvoice(wl, m.amount, `Clink! ${m.showId ?? showId} Q${m.q + 1} retry`);
       live.current?.send({ t: "invoice_for", payoutId: m.payoutId, invoice });
     } catch {
       /* the server falls back to keysend */
@@ -184,7 +184,7 @@ export function PlayerApp({ showId }: { showId: string }) {
     preInvoice.current = null;
     if (!invoice && walletRef.current && state) {
       try {
-        invoice = await makeInvoice(walletRef.current, state.show.prize, `Gbam! ${showId} Q${q + 1}`);
+        invoice = await makeInvoice(walletRef.current, state.show.prize, `Clink! ${showId} Q${q + 1}`);
       } catch {
         /* answer anyway; the server asks for an invoice when it pays */
       }
@@ -242,7 +242,7 @@ export function PlayerApp({ showId }: { showId: string }) {
             setJoined(true);
           }}
         >
-          <h1 className="logo">Gbam!</h1>
+          <h1 className="logo">Clink!</h1>
           <p className="lede">Live quiz. Every right answer is paid to your phone about a second later.</p>
           {preview?.show.phase === "lobby" && <PoolBadge escrow={preview.show.escrow} />}
           {isIOS() && <p className="warn-t">{IOS_NOTE}</p>}
@@ -265,7 +265,7 @@ export function PlayerApp({ showId }: { showId: string }) {
         <div className="card center">
           <h2>Your wallet couldn't start</h2>
           <p className="err">{w.bootError}</p>
-          <p className="fine">Gbam! needs a recent Chrome, Edge or Firefox. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
+          <p className="fine">Clink! needs a recent Chrome, Edge or Firefox. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
           <button onClick={() => location.reload()}>Try again</button>
         </div>
       </Shell>
@@ -282,7 +282,7 @@ export function PlayerApp({ showId }: { showId: string }) {
       {flash && (
         <div className="flash" onClick={() => setFlash(null)}>
           <div className="flash-amt">+{ckb(flash.amount)} CKB</div>
-          <div className="flash-word">Gbam!</div>
+          <div className="flash-word">Clink!</div>
           {flash.latencyMs != null && <div className="flash-sub">paid {ms(flash.latencyMs)} after the reveal</div>}
         </div>
       )}
@@ -459,7 +459,7 @@ function ResultLine(p: { known: boolean; q: number; answers: Record<number, numb
   if (mine !== p.reveal.answer) return <p className="result wrong-t">Not this one.</p>;
   const po = p.payout;
   if (!po) return <p className="result right-t">Right! Paying…</p>;
-  if (po.status === "success") return <p className="result right-t">+{ckb(po.amount)} CKB · Gbam! {po.latencyMs != null && <small>({ms(po.latencyMs)})</small>}</p>;
+  if (po.status === "success") return <p className="result right-t">+{ckb(po.amount)} CKB · Clink! {po.latencyMs != null && <small>({ms(po.latencyMs)})</small>}</p>;
   if (po.status === "abandoned") return <p className="result err">Right, but the payment failed: {po.reason}. It's on the proof page.</p>;
   if (po.status === "unknown") return <p className="result err">Right, but the payment's outcome is unknown ({po.reason}). It's on the proof page.</p>;
   if (po.status === "waiting")

@@ -1,5 +1,5 @@
 [Unit]
-Description=Gbam! hub (fnn v0.10.1, CKB testnet)
+Description=Clink! hub (fnn v0.10.1, CKB testnet)
 After=network-online.target
 Wants=network-online.target
 

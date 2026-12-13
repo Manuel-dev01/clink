@@ -18,7 +18,7 @@ function route() {
     <div className="player">
       <main>
         <div className="card center">
-          <h1 className="logo">Gbam!</h1>
+          <h1 className="logo">Clink!</h1>
           <p className="lede">Live quiz shows where every right answer is paid about a second later, over Fiber Network.</p>
           <p className="fine">Scan the QR code on the host's screen to join a show.</p>
           <p className="fine">
@@ -30,5 +30,5 @@ function route() {
   );
 }
 
-if (!crossOriginIsolated) console.warn("Gbam!: page is not cross-origin isolated; the player wallet will not start.");
+if (!crossOriginIsolated) console.warn("Clink!: page is not cross-origin isolated; the player wallet will not start.");
 createRoot(document.getElementById("root")!).render(route());

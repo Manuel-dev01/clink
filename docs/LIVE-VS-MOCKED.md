@@ -16,12 +16,12 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e Bot-1 close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
 | Keep channel for next show | Built (button + returning-player path) | `server/src/onboarding.ts:76-80`; TODO(owner): a returning-player run on the VPS |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
-| Proof page | Live | https://gbam.45-32-179-191.sslip.io/proof/0902670f |
+| Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
 | Host console, big screen | Live | `/host`, `/screen/:id` |
 | Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §9 |
 | Sponsor node | Simulated when built: a real fnn, run by us (`infra/fnn/sponsor.local.yml`, local only). Not deployed to the VPS | TODO(owner) |
 | Sponsor escrow (hold invoice per round, settle used / cancel rest) | In progress, being built in parallel; not in this branch. `hub.settleInvoice` / `cancelInvoice` wrappers exist, unused (`server/src/hub.ts:93-94`) | TODO(owner): update when merged and run live |
-| Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; name `Bot-N`, UA `GbamBot`, counted as `bot` in stats, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
+| Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; name `Bot-N`, UA `ClinkBot`, counted as `bot` in stats, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
 | Real players on real devices | Not yet. TODO(owner): Show #0 (Dec 15), #1 (Dec 16), #2 (Dec 17) per validation/VALIDATION_KIT.md | |
 | Phones (Android Chrome, iPhone Safari) | Not tested (SPIKES.md S5 table empty) | TODO(owner) |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |

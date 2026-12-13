@@ -1,5 +1,5 @@
 {
-  "name": "@gbam/app",
+  "name": "@clink/app",
   "private": true,
   "type": "module",
   "scripts": {

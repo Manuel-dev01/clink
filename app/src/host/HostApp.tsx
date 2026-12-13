@@ -43,7 +43,7 @@ export function HostApp() {
             load();
           }}
         >
-          <h1>Gbam! host console</h1>
+          <h1>Clink! host console</h1>
           <label>
             Host token
             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} />
@@ -57,7 +57,7 @@ export function HostApp() {
   return (
     <div className="host">
       <header className="host-bar">
-        <h1>Gbam! host</h1>
+        <h1>Clink! host</h1>
         <select value={sel ?? ""} onChange={(e) => setSel(e.target.value || null)}>
           <option value="">+ New show</option>
           {shows.map((s) => (
@@ -83,7 +83,7 @@ export function HostApp() {
 }
 
 function Create({ token, onCreated }: { token: string; onCreated: (id: string) => void }) {
-  const [title, setTitle] = useState("Gbam! testnet show");
+  const [title, setTitle] = useState("Clink! testnet show");
   const [prize, setPrize] = useState(10);
   const [secs, setSecs] = useState(12);
   const [maxPlayers, setMax] = useState(40);

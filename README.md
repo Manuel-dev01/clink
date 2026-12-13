@@ -1,4 +1,4 @@
-# Gbam! (hackathon folder)
+# Clink! (hackathon folder)
 
 This folder is for the Fiber Network Product Hackathon. Submissions close **Fri Dec 18, 2026, 23:59 UTC**; our own target is submitted by 18:00 UTC.
 
@@ -19,7 +19,7 @@ This README is a folder index. The project README for judges gets written in you
 
 ## Docs
 
-Live (CKB testnet): https://gbam.45-32-179-191.sslip.io
+Live (CKB testnet): https://clink.45-32-179-191.sslip.io
 
 | File | What it's for |
 |---|---|

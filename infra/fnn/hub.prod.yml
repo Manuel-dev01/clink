@@ -1,4 +1,4 @@
-# Gbam! hub on the VPS. Generated from fnn v0.10.1 config/testnet/config.yml.
+# Clink! hub on the VPS. Generated from fnn v0.10.1 config/testnet/config.yml.
 # Differences: no public bootnodes (browser nodes dial us; we dial no one), no address announcement
 # (one-way channels are private), store_sync_writes on (the hub holds players' channel state).
 # P2P 8228 on all interfaces (nginx terminates WSS for browsers on HUB_DOMAIN:443 and forwards here).
@@ -12,7 +12,7 @@ fiber:
   #   - "/ip6/::/tcp/8228"
   # Node name announced to the Fiber network. It is shown in RPC responses,
   # the TUI header, and the network graph.
-  announced_node_name: "gbam-hub"
+  announced_node_name: "clink-hub"
   # Disable automatic peer reconnect backoff after disconnects.
   # enable_peer_reconnect_backoff: true
   # Every store write waits for the disk. Slower, but a power loss cannot lose the last writes.

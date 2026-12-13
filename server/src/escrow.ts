@@ -99,7 +99,7 @@ export async function setupEscrow(show: { id: string; commitment: string; prize_
     for (let n = 0; n < questions; n++) {
       const preimage = ccc.hexFrom(randomBytes(32));
       // The description binds the tranche to this show's answer-key commitment H.
-      const desc = `Gbam! ${show.id} prize escrow Q${n + 1}/${questions} H=${show.commitment}`;
+      const desc = `Clink! ${show.id} prize escrow Q${n + 1}/${questions} H=${show.commitment}`;
       ins.run(show.id, n, amount, hashPreimage(preimage), preimage, desc, now());
     }
   });

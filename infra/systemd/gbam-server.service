@@ -1,5 +1,5 @@
 [Unit]
-Description=Gbam! show server
+Description=Clink! show server
 After=gbam-hub.service
 Requires=gbam-hub.service
 

@@ -1,6 +1,6 @@
 // Starts the player's Fiber node (fiber-js 0.10.1) inside the browser.
 //
-// The node's only bootnode is the Gbam! hub. It auto-accepts the hub's channel and
+// The node's only bootnode is the Clink! hub. It auto-accepts the hub's channel and
 // contributes exactly the channel reserve from the reserve grant the hub sent first
 // (RESEARCH.md finding 1).
 import { Fiber } from "@nervosnetwork/fiber-js";

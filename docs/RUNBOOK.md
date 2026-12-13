@@ -2,7 +2,7 @@
 
 Testnet only. Never point any of this at mainnet. Never commit keys, `.env` files or `/opt/gbam/.secrets/*`.
 
-Live: https://gbam.45-32-179-191.sslip.io (app), `hub.45-32-179-191.sslip.io` (hub WSS).
+Live: https://clink.45-32-179-191.sslip.io (app), `hub.45-32-179-191.sslip.io` (hub WSS).
 
 ## 1. Run it locally (Windows / macOS / Linux)
 
@@ -23,7 +23,7 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | App | `npm -w app run dev` | http://127.0.0.1:5173, COOP/COEP/CORP set by Vite; proxies `/api` and `/ws` to `GBAM_SERVER` (default http://127.0.0.1:8787) |
 | Host console | http://127.0.0.1:5173/host | token = `HOST_TOKEN` |
 | Server tests | `npm -w server test` | commit–reveal tests (`server/src/commit.test.ts`) |
-| Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `GbamBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
+| Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `ClinkBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
 | Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
 | Sponsor → hub channel (once) | `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'` then `… open_channel '{"pubkey":"<hub pubkey>","funding_amount":"0x45d964b800","public":false}'` (3,000 CKB) | wait for `ChannelReady` in `list_channels`; hub auto-accepts |
@@ -37,13 +37,13 @@ TODO(owner): docker compose (hub, sponsor, 2 bots, server, app), per MASTER_PROM
 
 ## 2. Deploy to a VPS (as done on Dec 13, 2026)
 
-Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECISIONS.md). Domains: free sslip.io names, no DNS setup needed: `gbam.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub).
+Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECISIONS.md). Domains: free sslip.io names, no DNS setup needed: `clink.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub).
 
-1. Put the repo at `/opt/gbam`. TODO(owner): record how (git clone of github.com/Manuel-dev01/gbam, or copy).
+1. Put the repo at `/opt/gbam`. TODO(owner): record how (git clone of github.com/Manuel-dev01/clink, or copy).
 2. As root:
    ```
    cd /opt/gbam
-   APP_DOMAIN=gbam.45-32-179-191.sslip.io HUB_DOMAIN=hub.45-32-179-191.sslip.io bash infra/setup-vps.sh
+   APP_DOMAIN=clink.45-32-179-191.sslip.io HUB_DOMAIN=hub.45-32-179-191.sslip.io bash infra/setup-vps.sh
    ```
    `EMAIL=…` is optional; without it certbot registers with `--register-unsafely-without-email` (what was done). The script (`infra/setup-vps.sh`):
    - adds 2 GB swap (the app build can exceed RAM on 1–2 GB)
@@ -86,14 +86,14 @@ Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECI
    Other keys keep their example defaults: `PORT=8787`, `HOST=127.0.0.1`, `HUB_RPC=http://127.0.0.1:8227`, `CKB_RPC_URLS`, `CKB_RPC_SERVER`, `ONE_WAY=true`, `GRANT_CKB=162`, `CHANNEL_CKB=400`, `OPEN_CONCURRENCY=8`, `PAYOUT_CONCURRENCY=25`. Leave `APP_DIST` empty (nginx serves the app). TODO(owner): confirm the live `.env` matches (keys only, not values).
 7. `systemctl start gbam-server` (or `systemctl start gbam-hub gbam-server`; the server unit `Requires=gbam-hub`).
 8. Checks:
-   - `curl https://gbam.45-32-179-191.sslip.io/api/health` → `{"hubOk":true,"hubError":"","hubPeers":<n>,"updatedAt":…}` (seen 2026-12-13 17:35 UTC: `hubOk: true`).
-   - `curl -I https://gbam.45-32-179-191.sslip.io/` shows `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin` (seen 2026-12-13, `Server: nginx/1.24.0 (Ubuntu)`).
-   - `curl https://gbam.45-32-179-191.sslip.io/api/config` → `hubAddr` is the `/dns4/…/wss/p2p/…` address, `grant` 16200000000, `channel` 40000000000, `oneWay` true.
+   - `curl https://clink.45-32-179-191.sslip.io/api/health` → `{"hubOk":true,"hubError":"","hubPeers":<n>,"updatedAt":…}` (seen 2026-12-13 17:35 UTC: `hubOk: true`).
+   - `curl -I https://clink.45-32-179-191.sslip.io/` shows `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin` (seen 2026-12-13, `Server: nginx/1.24.0 (Ubuntu)`).
+   - `curl https://clink.45-32-179-191.sslip.io/api/config` → `hubAddr` is the `/dns4/…/wss/p2p/…` address, `grant` 16200000000, `channel` 40000000000, `oneWay` true.
    - A plain HTTPS GET to the hub domain returns 502 (fnn isn't an HTTP server); browser nodes connect with a WebSocket upgrade.
    - Hub RPC not reachable from outside: `curl http://<vps-ip>:8227` must fail.
    - Logs: `journalctl -u gbam-hub -f`, `journalctl -u gbam-server -f`.
    - TODO(owner): phone on mobile data opens `/s/<id>` and the wallet reaches Ready (S5 not done yet).
-9. Labelled bot run against the VPS (Dec 13 ~17:10 UTC, show `0902670f`, bots on a PC in Nigeria): 7/7 payouts, p50 665 ms, p95 991 ms (docs/PAYMENTS.md). Bots pointed at the live app with `GBAM_APP=https://gbam.45-32-179-191.sslip.io`; TODO(owner): record how `e2e-show.ts` was pointed at the live API (`GBAM_API` + host token).
+9. Labelled bot run against the VPS (Dec 13 ~17:10 UTC, show `0902670f`, bots on a PC in Nigeria): 7/7 payouts, p50 665 ms, p95 991 ms (docs/PAYMENTS.md). Bots pointed at the live app with `GBAM_APP=https://clink.45-32-179-191.sslip.io`; TODO(owner): record how `e2e-show.ts` was pointed at the live API (`GBAM_API` + host token).
 
 ### Updating the live box
 

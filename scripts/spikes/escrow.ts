@@ -88,7 +88,7 @@ try {
   step("sponsorBefore", { local: String(b0.local), offered: String(b0.offered) });
 
   // 1. pay → held
-  const a = newHold(`Gbam! escrow spike settle ${Date.now()}`);
+  const a = newHold(`Clink! escrow spike settle ${Date.now()}`);
   const inv = await a.create();
   step("holdInvoice", { hash: a.hash, status: await invStatus(a.hash), hashAlgorithm: inv.invoice.data.attrs.find((x: any) => "hash_algorithm" in x) });
   let t = Date.now();
@@ -117,7 +117,7 @@ try {
   });
 
   // 3. pay → held → cancel → sponsor refunded
-  const c = newHold(`Gbam! escrow spike cancel ${Date.now()}`);
+  const c = newHold(`Clink! escrow spike cancel ${Date.now()}`);
   const inv2 = await c.create();
   await call(SPONSOR, "send_payment", { invoice: inv2.invoice_address });
   const [st3, held2] = await until(() => invStatus(c.hash), (s) => s === "Received", 20_000);
@@ -144,7 +144,7 @@ try {
   });
 
   // 4. cancel an Open invoice, then try to pay it
-  const d = newHold(`Gbam! escrow spike cancel-open ${Date.now()}`);
+  const d = newHold(`Clink! escrow spike cancel-open ${Date.now()}`);
   const inv3 = await d.create();
   const cr = await call(HUB, "cancel_invoice", { payment_hash: d.hash });
   let payAfterCancel: unknown;
@@ -159,7 +159,7 @@ try {
 
   // 5. short expiry: held past expiry
   if (!process.argv.includes("--no-expiry")) {
-    const e = newHold(`Gbam! escrow spike expiry ${Date.now()}`, 20);
+    const e = newHold(`Clink! escrow spike expiry ${Date.now()}`, 20);
     const inv5 = await e.create();
     await call(SPONSOR, "send_payment", { invoice: inv5.invoice_address });
     await until(() => invStatus(e.hash), (s) => s === "Received", 20_000);

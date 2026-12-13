@@ -1,6 +1,6 @@
 // Bot players for tests. Each bot is a tab in headless Chrome running the REAL player app
 // (fiber-js node in the page), so bots exercise the same grant → channel → invoice → payout path.
-// Bots are labelled: display name "Bot-N" and "GbamBot" in the user agent (counted as "bot" in stats).
+// Bots are labelled: display name "Bot-N" and "ClinkBot" in the user agent (counted as "bot" in stats).
 //
 // Usage: npx tsx scripts/bots/bots.ts <showId> <count> [--accuracy 0.7] [--tag bots] [--key file.json] [--offset 0]
 //
@@ -86,7 +86,7 @@ async function launchOne(i: number, opts: { join: boolean }) {
     args: ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"],
   });
   const page = (await browser.pages())[0] ?? (await browser.newPage());
-  await page.setUserAgent((await browser.userAgent()) + " GbamBot");
+  await page.setUserAgent((await browser.userAgent()) + " ClinkBot");
   page.on("console", (m) => {
     if (m.type() === "error" && !/404|favicon/.test(m.text())) console.log(`  [Bot-${i + 1}] ${m.text().slice(0, 200)}`);
   });
