@@ -1,0 +1,15 @@
+[Unit]
+Description=Gbam! show server
+After=gbam-hub.service
+Requires=gbam-hub.service
+
+[Service]
+User=gbam
+WorkingDirectory=/opt/gbam/server
+EnvironmentFile=/opt/gbam/server/.env
+ExecStart=/usr/bin/npx tsx src/main.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

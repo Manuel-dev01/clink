@@ -1,0 +1,13 @@
+{
+  "name": "@gbam/scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ckb-ccc/core": "1.25.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16",
+    "puppeteer-core": "26.1.0",
+    "typescript": "5.9.3"
+  }
+}

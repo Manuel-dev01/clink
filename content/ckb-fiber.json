@@ -1,0 +1,17 @@
+{
+  "title": "CKB & Fiber basics",
+  "prizeCkb": 10,
+  "questionSecs": 12,
+  "questions": [
+    { "text": "What is the smallest unit of CKB called?", "choices": ["Satoshi", "Shannon", "Wei", "Gwei"], "answer": 1 },
+    { "text": "How many shannons make 1 CKB?", "choices": ["1,000", "1,000,000", "100,000,000", "10^18"], "answer": 2 },
+    { "text": "On CKB, storing 1 byte in a cell needs how much CKB?", "choices": ["0.01 CKB", "1 CKB", "61 CKB", "Nothing"], "answer": 1 },
+    { "text": "What is the minimum capacity of a plain secp256k1 cell?", "choices": ["1 CKB", "8 CKB", "61 CKB", "100 CKB"], "answer": 2 },
+    { "text": "CKB-VM is built on which instruction set?", "choices": ["EVM", "WebAssembly", "RISC-V", "x86"], "answer": 2 },
+    { "text": "Which hash function does CKB's proof of work use?", "choices": ["SHA-256", "Eaglesong", "Ethash", "Scrypt"], "answer": 1 },
+    { "text": "Fiber Network is a payment-channel network on which chain?", "choices": ["Bitcoin", "Ethereum", "CKB", "Solana"], "answer": 2 },
+    { "text": "A Fiber hold invoice lets the receiver…", "choices": ["Pay twice", "Settle or cancel later", "Skip the channel", "Hide the amount"], "answer": 1 },
+    { "text": "What is CKB's current testnet called?", "choices": ["Pudge", "Aggron", "Goerli", "Sepolia"], "answer": 0 },
+    { "text": "In which year did CKB mainnet launch?", "choices": ["2017", "2018", "2019", "2021"], "answer": 2 }
+  ]
+}

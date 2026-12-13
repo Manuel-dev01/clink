@@ -1,0 +1,278 @@
+// Gbam! show server: HTTP API + WebSocket, show engine, onboarding, payouts.
+import Fastify from "fastify";
+import websocket from "@fastify/websocket";
+import fstatic from "@fastify/static";
+import { createHash } from "node:crypto";
+import { config } from "./config.ts";
+import { db } from "./db.ts";
+import { eventsFor, logEvent } from "./events.ts";
+import { hubState, startHubState } from "./hubState.ts";
+import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
+import { payoutsFor, receiveFreshInvoice, startPayouts } from "./payouts.ts";
+import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, ShowError, start, type ShowRow } from "./show.ts";
+import { registry, type Sink } from "./notify.ts";
+import { showStats } from "./stats.ts";
+import { treasuryInfo } from "./ckb.ts";
+import { checkInvoice } from "./invoices.ts";
+
+const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000 });
+await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+
+// ---------------------------------------------------------------- helpers
+
+function base58(bytes: Buffer) {
+  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = BigInt("0x" + bytes.toString("hex"));
+  let out = "";
+  while (n > 0n) {
+    out = A[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  return out;
+}
+/** tentacle peer id: base58(multihash sha2-256 of the compressed pubkey). Matches fnn's log. */
+const peerId = (pubkey: string) =>
+  base58(Buffer.concat([Buffer.from([0x12, 0x20]), createHash("sha256").update(Buffer.from(pubkey.replace(/^0x/, ""), "hex")).digest()]));
+
+function hubPublicAddr() {
+  return config.hubPublicAddr || `/ip4/127.0.0.1/tcp/8229/ws/p2p/${peerId(hubState.pubkey)}`;
+}
+
+function requireHost(req: { headers: Record<string, unknown> }) {
+  if (req.headers.authorization !== `Bearer ${config.hostToken}`) throw Object.assign(new Error("host token required"), { statusCode: 401 });
+}
+
+function mustShow(id: string): ShowRow {
+  const s = getShow(id);
+  if (!s) throw Object.assign(new Error("no such show"), { statusCode: 404 });
+  return s;
+}
+
+app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+  const code = err instanceof ShowError ? 409 : (err.statusCode ?? 500);
+  if (code >= 500) app.log.error(err);
+  reply.code(code).send({ error: err.message });
+});
+
+// ---------------------------------------------------------------- public API
+
+let rr = 0;
+app.get("/api/config", async () => ({
+  hubAddr: hubPublicAddr(),
+  hubPubkey: hubState.pubkey,
+  ckbRpcUrl: config.ckbRpcUrls[rr++ % config.ckbRpcUrls.length],
+  grant: config.grantShannons,
+  channel: config.channelShannons,
+  oneWay: config.oneWay,
+  explorer: "https://testnet.explorer.nervos.org",
+}));
+
+app.get("/api/health", async () => ({ hubOk: hubState.ok, hubError: hubState.error, hubPeers: hubState.peers.size, updatedAt: hubState.updatedAt }));
+
+app.get<{ Params: { id: string } }>("/api/shows/:id", async (req) => publicState(mustShow(req.params.id)));
+
+app.get<{ Params: { id: string } }>("/api/shows/:id/proof", async (req) => {
+  const s = mustShow(req.params.id);
+  const channels = db
+    .prepare(
+      `SELECT p.pubkey, p.channel_id, p.channel_outpoint, p.grant_tx, p.close_tx, p.stage
+       FROM show_players sp JOIN players p ON p.pubkey = sp.pubkey WHERE sp.show_id = ? ORDER BY sp.joined_at`,
+    )
+    .all(s.id);
+  const payouts = payoutsFor(s.id).map((p) => ({
+    id: p.id,
+    q: p.q,
+    pubkey: p.pubkey,
+    amount: p.amount,
+    status: p.status,
+    attempts: p.attempts,
+    method: p.method,
+    paymentHash: p.payment_hash,
+    preimage: p.preimage,
+    latencyMs: p.latency_ms,
+    reason: p.reason,
+  }));
+  const attempts = db
+    .prepare(
+      `SELECT a.payout_id, a.n, a.method, a.payment_hash, a.status, a.started_at, a.ended_at, a.error
+       FROM payout_attempts a JOIN payouts p ON p.id = a.payout_id WHERE p.show_id = ? ORDER BY a.payout_id, a.n`,
+    )
+    .all(s.id);
+  return { show: proofData(s), stats: showStats(s.id), payouts, attempts, channels, events: eventsFor(s.id) };
+});
+
+app.get<{ Params: { id: string } }>("/api/shows/:id/leaderboard", async (req) => {
+  const s = mustShow(req.params.id);
+  // Display names only (chosen by players for the big screen); ties go to the faster total answer time.
+  return db
+    .prepare(
+      `SELECT p.name, SUM(a.correct) AS correct,
+              COALESCE((SELECT SUM(amount) FROM payouts po WHERE po.show_id = a.show_id AND po.pubkey = a.pubkey AND po.status = 'success'), 0) AS won,
+              SUM(CASE WHEN a.correct = 1 THEN a.received_at - (SELECT ts FROM events e WHERE e.show_id = a.show_id AND e.type = 'question_started' AND json_extract(e.data, '$.q') = a.q) ELSE 0 END) AS speed
+       FROM answers a JOIN players p ON p.pubkey = a.pubkey
+       WHERE a.show_id = ? GROUP BY a.pubkey HAVING correct > 0 ORDER BY correct DESC, speed ASC LIMIT 10`,
+    )
+    .all(s.id);
+});
+
+// ---------------------------------------------------------------- host API
+
+app.get("/api/host/shows", async (req) => {
+  requireHost(req);
+  return (db.prepare("SELECT id FROM shows ORDER BY created_at DESC LIMIT 50").all() as { id: string }[]).map((r) => publicState(getShow(r.id)!).show);
+});
+
+app.post<{ Body: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number } }>("/api/host/shows", async (req) => {
+  requireHost(req);
+  const s = createShow(req.body);
+  return publicState(s);
+});
+
+for (const action of ["start", "reveal", "next", "end"] as const) {
+  app.post<{ Params: { id: string } }>(`/api/host/shows/:id/${action}`, async (req) => {
+    requireHost(req);
+    mustShow(req.params.id);
+    if (action === "start") start(req.params.id);
+    if (action === "reveal") await reveal(req.params.id);
+    if (action === "next") next(req.params.id);
+    if (action === "end") end(req.params.id);
+    return publicState(getShow(req.params.id)!);
+  });
+}
+
+app.get<{ Params: { id: string } }>("/api/host/shows/:id/stats", async (req) => {
+  requireHost(req);
+  return showStats(mustShow(req.params.id).id);
+});
+
+app.get("/api/host/treasury", async (req) => {
+  requireHost(req);
+  const t = await treasuryInfo();
+  return { address: t.address, balance: t.balance.toString() };
+});
+
+// ---------------------------------------------------------------- WebSocket protocol
+//
+// client → server: hello{showId,pubkey,address,name} | watch{showId} | answer{q,choice,invoice}
+//                  | invoice_for{payoutId,invoice} | ping
+// server → client: state, grant_sent, channel_status, question, reveal, payout, request_invoice,
+//                  show_end, answer_ok, error, pong
+
+app.register(async (f) => {
+  f.get("/ws", { websocket: true }, (socket, req) => {
+    const sink: Sink = { send: (m) => socket.readyState === 1 && socket.send(JSON.stringify(m)) };
+    let showId: string | null = null;
+    let pubkey: string | null = null;
+    const ua = req.headers["user-agent"];
+
+    const fail = (ref: string | undefined, e: unknown) =>
+      sink.send({ t: "error", ref, error: e instanceof ShowError || e instanceof Error ? e.message : String(e) });
+
+    socket.on("message", async (raw) => {
+      let msg: Record<string, any>;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return fail(undefined, "bad json");
+      }
+      try {
+        switch (msg.t) {
+          case "ping":
+            return sink.send({ t: "pong", serverTime: Date.now() });
+
+          case "watch": {
+            // big screen, host console or proof page
+            const s = mustShow(String(msg.showId));
+            if (showId) registry.unwatchShow(showId, sink);
+            showId = s.id;
+            registry.watchShow(s.id, sink);
+            return sink.send(publicState(s));
+          }
+
+          case "hello": {
+            const pk = String(msg.pubkey ?? "");
+            if (!/^0[23][0-9a-f]{64}$/i.test(pk.replace(/^0x/, ""))) throw new Error("bad pubkey");
+            if (!/^ckt1[0-9a-z]{40,120}$/.test(String(msg.address ?? ""))) throw new Error("bad testnet address");
+            const name = String(msg.name ?? "").trim().slice(0, 24) || "player";
+            upsertPlayer(pk, String(msg.address), name, ua);
+            const s = join(String(msg.showId), pk, ua);
+            if (pubkey && pubkey !== pk) registry.removePlayer(pubkey, sink);
+            pubkey = pk;
+            showId = s.id;
+            registry.addPlayer(pk, sink);
+            registry.watchShow(s.id, sink);
+            sink.send(publicState(s));
+            const p = await onboard(pk);
+            sink.send(channelStatusMsg(p));
+            // payouts already made to this player in this show (reconnect / refresh)
+            for (const po of payoutsFor(s.id).filter((x) => x.pubkey === pk))
+              sink.send({ t: "payout", payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
+            const mine = db.prepare("SELECT q, choice FROM answers WHERE show_id = ? AND pubkey = ?").all(s.id, pk);
+            return sink.send({ t: "my_answers", answers: mine });
+          }
+
+          case "answer": {
+            if (!pubkey || !showId) throw new Error("say hello first");
+            const r = await answer(showId, pubkey, Number(msg.q), Number(msg.choice), msg.invoice ? String(msg.invoice) : undefined);
+            return sink.send({ t: "answer_ok", q: Number(msg.q), choice: Number(msg.choice), ...r });
+          }
+
+          case "invoice_for": {
+            if (!pubkey) throw new Error("say hello first");
+            const po = db.prepare("SELECT amount FROM payouts WHERE id = ? AND pubkey = ?").get(Number(msg.payoutId), pubkey) as { amount: number } | undefined;
+            if (!po) throw new Error("no such payout");
+            const inv = await checkInvoice(String(msg.invoice), pubkey, po.amount);
+            receiveFreshInvoice(Number(msg.payoutId), pubkey, inv.invoice);
+            return;
+          }
+
+          case "cashout_started": {
+            if (pubkey) logEvent(showId, "cashout_started", { pubkey, channelId: msg.channelId ?? null });
+            return;
+          }
+
+          default:
+            throw new Error(`unknown message ${msg.t}`);
+        }
+      } catch (e) {
+        fail(msg.t, e);
+      }
+    });
+
+    socket.on("close", () => {
+      if (pubkey) registry.removePlayer(pubkey, sink);
+      if (showId) registry.unwatchShow(showId, sink);
+    });
+  });
+});
+
+// ---------------------------------------------------------------- static app (docker / single process)
+
+if (config.appDist) {
+  await app.register(fstatic, {
+    root: config.appDist,
+    setHeaders: (res) => {
+      res.header("Cross-Origin-Opener-Policy", "same-origin");
+      res.header("Cross-Origin-Embedder-Policy", "require-corp");
+      res.header("Cross-Origin-Resource-Policy", "same-origin");
+    },
+  });
+  // SPA fallback for /s/:id, /host, /screen/:id, /proof/:id
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith("/api") || req.url.startsWith("/ws")) return reply.code(404).send({ error: "not found" });
+    reply
+      .header("Cross-Origin-Opener-Policy", "same-origin")
+      .header("Cross-Origin-Embedder-Policy", "require-corp")
+      .sendFile("index.html");
+  });
+}
+
+// ---------------------------------------------------------------- start
+
+await startHubState();
+app.log.info({ hub: hubState.pubkey, hubAddr: hubPublicAddr(), oneWay: config.oneWay }, "hub connected");
+recoverOnboarding();
+resumeShows();
+startOnboarding();
+await startPayouts();
+await app.listen({ port: config.port, host: config.host });

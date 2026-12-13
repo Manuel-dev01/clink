@@ -1,0 +1,9 @@
+{
+  "name": "gbam",
+  "private": true,
+  "workspaces": ["app", "server", "scripts"],
+  "scripts": {
+    "dev:app": "npm -w app run dev",
+    "dev:server": "npm -w server run dev"
+  }
+}

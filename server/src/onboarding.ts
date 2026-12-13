@@ -1,0 +1,310 @@
+// Player onboarding: reserve grant (batched on-chain) → channel open (queued) → ready.
+//
+// Stages: new → grant_queued → granting → open_queued → opening → ready   (or failed)
+//
+// Why a grant: the player's node must lock its own 100 CKB reserve even in a one-way channel,
+// and its funding input must also leave a ≥61 CKB change cell (SPIKES.md S3), so a new player
+// receives GRANT_CKB (162) before the hub opens the channel.
+import { config } from "./config.ts";
+import { db, now } from "./db.ts";
+import { logEvent } from "./events.ts";
+import { hub, toHex, RpcError } from "./hub.ts";
+import { hubState, readyChannel } from "./hubState.ts";
+import { notify } from "./notify.ts";
+import { balanceOf, sendGrantTx } from "./ckb.ts";
+
+export type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
+
+export interface PlayerRow {
+  pubkey: string;
+  address: string;
+  name: string;
+  stage: Stage;
+  stage_detail: string | null;
+  grant_tx: string | null;
+  open_attempts: number;
+  open_started_at: number | null;
+  channel_id: string | null;
+  channel_outpoint: string | null;
+  ready_at: number | null;
+  first_seen: number;
+}
+
+export const getPlayer = (pubkey: string) => db.prepare("SELECT * FROM players WHERE pubkey = ?").get(pubkey) as PlayerRow | undefined;
+
+function setStage(pubkey: string, stage: Stage, detail: string | null = null, extra: Record<string, unknown> = {}) {
+  const cols = Object.keys(extra);
+  db.prepare(`UPDATE players SET stage = ?, stage_detail = ?${cols.map((c) => `, ${c} = ?`).join("")} WHERE pubkey = ?`).run(
+    stage,
+    detail,
+    ...(Object.values(extra) as (string | number | null)[]),
+    pubkey,
+  );
+  const p = getPlayer(pubkey)!;
+  notify.player(pubkey, channelStatusMsg(p));
+  return p;
+}
+
+export function channelStatusMsg(p: PlayerRow) {
+  return {
+    t: "channel_status",
+    stage: p.stage,
+    detail: p.stage_detail,
+    channelId: p.channel_id,
+    outpoint: p.channel_outpoint,
+    grantTx: p.grant_tx,
+  };
+}
+
+/** Create or refresh the player's row. Must run before the player joins a show (foreign key). */
+export function upsertPlayer(pubkey: string, address: string, name: string, userAgent: string | undefined) {
+  const t = now();
+  db.prepare(
+    `INSERT INTO players (pubkey, address, name, first_seen, last_seen, user_agent) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(pubkey) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen, user_agent = excluded.user_agent`,
+  ).run(pubkey, address, name, t, t, userAgent ?? null);
+  const p = getPlayer(pubkey)!;
+  if (p.address !== address) throw new Error("address does not match this node's earlier address");
+  return p;
+}
+
+/** Called on every hello, after upsertPlayer. Decides where this player's onboarding stands. */
+export async function onboard(pubkey: string) {
+  let p = getPlayer(pubkey)!;
+  const address = p.address;
+
+  const ch = readyChannel(pubkey);
+  if (ch) {
+    if (p.stage !== "ready" || p.channel_id !== ch.channel_id) p = markReady(p, ch.channel_id, ch.channel_outpoint);
+    else notify.player(pubkey, channelStatusMsg(p));
+    return p;
+  }
+  if (["grant_queued", "granting", "open_queued", "opening"].includes(p.stage)) {
+    notify.player(pubkey, channelStatusMsg(p));
+    return p;
+  }
+  // new, failed, or a returning player whose channel was closed (cash-out).
+  const bal = await balanceOf(address);
+  if (bal >= BigInt(config.grantShannons)) {
+    return setStage(pubkey, "open_queued", "wallet already funded", { open_attempts: 0 });
+  }
+  return setStage(pubkey, "grant_queued", null, { open_attempts: 0 });
+}
+
+function markReady(p: PlayerRow, channelId: string, outpoint: string | null) {
+  const t = now();
+  const q = setStage(p.pubkey, "ready", null, { channel_id: channelId, channel_outpoint: outpoint, ready_at: t });
+  logEvent(null, "channel_ready", {
+    pubkey: p.pubkey,
+    channelId,
+    outpoint,
+    msSinceOpen: p.open_started_at ? t - p.open_started_at : null,
+    msSinceFirstSeen: t - p.first_seen,
+  });
+  return q;
+}
+
+// ---------------------------------------------------------------- grant batcher
+
+let granting = false;
+async function grantWave() {
+  if (granting) return;
+  const batch = db.prepare("SELECT * FROM players WHERE stage = 'grant_queued' ORDER BY last_seen LIMIT 60").all() as unknown as PlayerRow[];
+  if (!batch.length) return;
+  granting = true;
+  const sentAt = now();
+  try {
+    const txHash = await sendGrantTx(
+      batch.map((p) => p.address),
+      config.grantShannons,
+      (h) => {
+        db.prepare("INSERT INTO grants (tx_hash, outputs, amount_each, sent_at) VALUES (?, ?, ?, ?)").run(h, batch.length, config.grantShannons, sentAt);
+        for (const p of batch) {
+          setStage(p.pubkey, "granting", null, { grant_tx: h, grant_sent_at: sentAt });
+          notify.player(p.pubkey, { t: "grant_sent", txHash: h, amount: config.grantShannons });
+        }
+        logEvent(null, "grant_sent", { txHash: h, outputs: batch.length, amountEach: config.grantShannons });
+      },
+    );
+    const t = now();
+    db.prepare("UPDATE grants SET committed_at = ? WHERE tx_hash = ?").run(t, txHash);
+    for (const p of batch) setStage(p.pubkey, "open_queued", null, { granted_at: t });
+    logEvent(null, "grant_committed", { txHash, outputs: batch.length, msToCommit: t - sentAt });
+  } catch (e) {
+    const msg = (e as Error).message.slice(0, 300);
+    logEvent(null, "grant_failed", { error: msg, players: batch.length });
+    // Back to the queue. If the tx did go out, the balance check on the next hello skips the grant.
+    for (const p of batch) setStage(p.pubkey, "grant_queued", `grant failed, retrying: ${msg}`);
+  } finally {
+    granting = false;
+  }
+}
+
+// ---------------------------------------------------------------- open queue
+
+/** Opens that vanished: fnn drops a channel whose funding attempt failed without leaving a state (S4). */
+const DROP_GRACE_MS = 15_000;
+const OPEN_TIMEOUT_MS = 10 * 60_000;
+
+function openTick() {
+  if (!hubState.ok) return;
+  const t = now();
+
+  // 1. watch channels being opened
+  const opening = db.prepare("SELECT * FROM players WHERE stage = 'opening'").all() as unknown as PlayerRow[];
+  let parked = 0; // funded opens waiting for an absent player; they do not hold an open slot
+  for (const p of opening) {
+    const chans = hubState.channels.get(p.pubkey) ?? [];
+    const ready = chans.find((c) => c.state.state_name === "ChannelReady");
+    if (ready) {
+      markReady(p, ready.channel_id, ready.channel_outpoint);
+      continue;
+    }
+    const pending = chans.find((c) => c.state.state_name !== "Closed" && !c.failure_detail);
+    const age = t - (p.open_started_at ?? t);
+    // Funding tx is on-chain; only the player's channel_ready is missing (their tab closed or slept).
+    // fnn refuses abandon_channel here, and a retry would lock a second 400 CKB. When the player's
+    // node reconnects, fnn re-establishes and the channel becomes ready on its own. Seen on the VPS
+    // with a debug browser closed mid-open.
+    if (pending && pending.state.state_name === "AwaitingChannelReady") {
+      if (age > OPEN_TIMEOUT_MS) {
+        parked++;
+        const detail = "funded; waiting for the player's node to come back";
+        if (detail !== p.stage_detail) setStage(p.pubkey, "opening", detail);
+      }
+      continue;
+    }
+    // The player's node never answered our OpenChannel (seen when a tab was asleep or reconnecting):
+    // the hub would wait indefinitely in NegotiatingFunding / OUR_INIT_SENT. Abandon and try again.
+    if (pending && pending.state.state_name === "NegotiatingFunding" && !/THEIR_INIT_SENT/.test(pending.state.state_flags ?? "") && age > NO_ANSWER_MS) {
+      void abandonAndRetry(p, pending.channel_id, "player's node did not answer the open request");
+      continue;
+    }
+    // Stuck before both sides have signed: normally these states pass in ~15 s (S3), so minutes in
+    // the same one means the player's node went away mid-negotiation. Abandoning is still allowed here.
+    if (pending && PRE_SIGNING.has(pending.state.state_name)) {
+      const seen = stateSince.get(p.pubkey);
+      if (!seen || seen.state !== pending.state.state_name) stateSince.set(p.pubkey, { state: pending.state.state_name, since: t });
+      else if (t - seen.since > STUCK_MS) {
+        stateSince.delete(p.pubkey);
+        void abandonAndRetry(p, pending.channel_id, `stuck in ${pending.state.state_name}`);
+        continue;
+      }
+    }
+    if (pending && age < OPEN_TIMEOUT_MS) {
+      const detail = pending.state.state_name;
+      if (detail !== p.stage_detail) setStage(p.pubkey, "opening", detail);
+      continue;
+    }
+    if (pending) {
+      void abandonAndRetry(p, pending.channel_id, "open timed out");
+      continue;
+    }
+    if (age < DROP_GRACE_MS) continue;
+    // Failed opens are kept by the hub as Closed / FUNDING_ABORTED with a failure_detail, but plain
+    // list_channels hides them; ask for them explicitly to record the real reason.
+    void failedOpenReason(p).then((why) => retryOrFail(p, why));
+  }
+
+  // 2. ready players whose channel has gone (cashed out or closed): they re-onboard on next hello.
+  const ready = db.prepare("SELECT * FROM players WHERE stage = 'ready'").all() as unknown as PlayerRow[];
+  for (const p of ready) if (!readyChannel(p.pubkey)) void channelGone(p);
+
+  // 3. start new opens, up to the concurrency limit, for players whose node is connected to the hub
+  let slots = config.openConcurrency - (opening.length - parked);
+  if (slots <= 0) return;
+  const queued = db.prepare("SELECT * FROM players WHERE stage = 'open_queued' ORDER BY granted_at, last_seen").all() as unknown as PlayerRow[];
+  for (const p of queued) {
+    if (slots <= 0) break;
+    if (!hubState.peers.has(p.pubkey)) continue; // wait for the browser node to connect
+    slots--;
+    startOpen(p);
+  }
+}
+
+const NO_ANSWER_MS = 60_000;
+const STUCK_MS = 3 * 60_000;
+const PRE_SIGNING = new Set(["NegotiatingFunding", "CollaboratingFundingTx", "SigningCommitment"]);
+const stateSince = new Map<string, { state: string; since: number }>();
+const resolving = new Set<string>(); // players whose failed open is being looked into (one at a time)
+
+async function abandonAndRetry(p: PlayerRow, channelId: string, why: string) {
+  if (resolving.has(p.pubkey)) return;
+  resolving.add(p.pubkey);
+  try {
+    try {
+      await hub.abandonChannel(channelId);
+    } catch (e) {
+      // Not abandonable (e.g. funding already on-chain): do not open a second channel next to it.
+      logEvent(null, "open_abandon_failed", { pubkey: p.pubkey, channelId, why, error: String((e as Error).message ?? e).slice(0, 300) });
+      return;
+    }
+    retryOrFail(p, why);
+  } finally {
+    resolving.delete(p.pubkey);
+  }
+}
+
+async function failedOpenReason(p: PlayerRow): Promise<string> {
+  if (resolving.has(p.pubkey)) return new Promise(() => {}); // already handled by another tick
+  resolving.add(p.pubkey);
+  try {
+    const { channels } = await hub.listChannels({ pubkey: p.pubkey, only_pending: true });
+    const failed = channels
+      .filter((c) => c.failure_detail && Number(BigInt(c.created_at)) >= (p.open_started_at ?? 0) - 5000)
+      .sort((a, b) => Number(BigInt(b.created_at) - BigInt(a.created_at)))[0];
+    return failed?.failure_detail?.slice(0, 300) ?? "open dropped by the hub";
+  } catch {
+    return "open dropped by the hub";
+  } finally {
+    resolving.delete(p.pubkey);
+  }
+}
+
+const checkingGone = new Set<string>();
+async function channelGone(p: PlayerRow) {
+  if (checkingGone.has(p.pubkey)) return;
+  checkingGone.add(p.pubkey);
+  try {
+    const { channels } = await hub.listChannels({ pubkey: p.pubkey, include_closed: true });
+    const ch = channels.find((c) => c.channel_id === p.channel_id);
+    // Wait until it is Closed: while ShuttingDown the shutdown tx hash is not known yet.
+    if (ch && ch.state.state_name !== "Closed") return;
+    const closeTx = ch?.shutdown_transaction_hash ?? null;
+    setStage(p.pubkey, "new", "channel closed", { cashed_out_at: now(), close_tx: closeTx });
+    logEvent(null, "channel_closed", { pubkey: p.pubkey, channelId: p.channel_id, closeTx, flags: ch?.state.state_flags ?? null });
+  } catch {
+    /* try again next tick */
+  } finally {
+    checkingGone.delete(p.pubkey);
+  }
+}
+
+/** After a restart: a grant wave that was mid-flight goes back to the queue (the balance check avoids paying twice). */
+export function recoverOnboarding() {
+  const stuck = db.prepare("SELECT * FROM players WHERE stage = 'granting'").all() as unknown as PlayerRow[];
+  for (const p of stuck) setStage(p.pubkey, "new", "server restarted during grant");
+}
+
+function retryOrFail(p: PlayerRow, why: string) {
+  logEvent(null, "channel_open_failed", { pubkey: p.pubkey, attempt: p.open_attempts, reason: why });
+  if (p.open_attempts < config.openMaxAttempts) setStage(p.pubkey, "open_queued", `retrying: ${why}`);
+  else setStage(p.pubkey, "failed", why);
+}
+
+function startOpen(p: PlayerRow) {
+  const attempts = p.open_attempts + 1;
+  setStage(p.pubkey, "opening", "requested", { open_attempts: attempts, open_started_at: now() });
+  logEvent(null, "channel_open_requested", { pubkey: p.pubkey, attempt: attempts, oneWay: config.oneWay, amount: config.channelShannons });
+  hub
+    .openChannel({ pubkey: p.pubkey, funding_amount: toHex(config.channelShannons), public: false, one_way: config.oneWay })
+    .catch((e) => {
+      const msg = e instanceof RpcError ? e.message : `hub unreachable: ${(e as Error).message}`;
+      retryOrFail({ ...p, open_attempts: attempts }, msg.slice(0, 300));
+    });
+}
+
+export function startOnboarding() {
+  setInterval(grantWave, config.grantWaveMs).unref();
+  setInterval(openTick, 1000).unref();
+}

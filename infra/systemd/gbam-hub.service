@@ -1,0 +1,18 @@
+[Unit]
+Description=Gbam! hub (fnn v0.10.1, CKB testnet)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gbam
+WorkingDirectory=/opt/gbam
+# FIBER_SECRET_KEY_PASSWORD lives in /opt/gbam/.secrets/fnn.env (mode 600), never in git.
+EnvironmentFile=/opt/gbam/.secrets/fnn.env
+Environment=RUST_LOG=info
+ExecStart=/opt/gbam/bin/fnn -c /opt/gbam/infra/fnn/hub.prod.yml -d /opt/gbam/data/hub
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

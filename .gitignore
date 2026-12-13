@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.local/
+*.env
+.env*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+keys/
+spikes/**/results-raw/
+
+# Owner's working notes, kept out of the public repo
+MASTER_PROMPT.md
+PLAN.md
+RESEARCH.md
+research/

@@ -1,0 +1,17 @@
+{
+  "title": "Warm-up round",
+  "prizeCkb": 10,
+  "questionSecs": 12,
+  "questions": [
+    { "text": "Which is the largest planet in our solar system?", "choices": ["Earth", "Saturn", "Jupiter", "Neptune"], "answer": 2 },
+    { "text": "Which planet is called the Red Planet?", "choices": ["Mars", "Venus", "Mercury", "Jupiter"], "answer": 0 },
+    { "text": "What is the capital of Nigeria?", "choices": ["Lagos", "Abuja", "Kano", "Ibadan"], "answer": 1 },
+    { "text": "What is Indonesia's currency?", "choices": ["Ringgit", "Baht", "Rupiah", "Peso"], "answer": 2 },
+    { "text": "Who wrote \"Things Fall Apart\"?", "choices": ["Wole Soyinka", "Chinua Achebe", "Chimamanda Adichie", "Ben Okri"], "answer": 1 },
+    { "text": "How many minutes are in a day?", "choices": ["1,200", "1,440", "1,600", "3,600"], "answer": 1 },
+    { "text": "Which is the largest ocean?", "choices": ["Atlantic", "Indian", "Arctic", "Pacific"], "answer": 3 },
+    { "text": "What is the fastest land animal?", "choices": ["Lion", "Cheetah", "Horse", "Gazelle"], "answer": 1 },
+    { "text": "At sea level, water boils at how many °C?", "choices": ["90", "100", "110", "120"], "answer": 1 },
+    { "text": "H₂O is the formula for…", "choices": ["Salt", "Hydrogen", "Water", "Oxygen"], "answer": 2 }
+  ]
+}

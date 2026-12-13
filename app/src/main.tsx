@@ -1,0 +1,29 @@
+import { createRoot } from "react-dom/client";
+import "./styles.css";
+import { PlayerApp } from "./player/PlayerApp";
+import { HostApp } from "./host/HostApp";
+import { ScreenApp } from "./screen/ScreenApp";
+import { ProofApp } from "./proof/ProofApp";
+
+// Routes: /s/:showId (player), /host, /screen/:showId, /proof/:showId
+function route() {
+  const [, a, b] = location.pathname.split("/");
+  if (a === "s" && b) return <PlayerApp showId={b} />;
+  if (a === "host") return <HostApp />;
+  if (a === "screen" && b) return <ScreenApp showId={b} />;
+  if (a === "proof" && b) return <ProofApp showId={b} />;
+  return (
+    <div className="player">
+      <main>
+        <div className="card center">
+          <h1 className="logo">Gbam!</h1>
+          <p className="lede">Live quiz shows where every right answer is paid about a second later, over Fiber Network.</p>
+          <p className="fine">Scan the QR code on the host's screen to join a show.</p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+if (!crossOriginIsolated) console.warn("Gbam!: page is not cross-origin isolated; the player wallet will not start.");
+createRoot(document.getElementById("root")!).render(route());
