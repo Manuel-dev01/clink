@@ -68,6 +68,15 @@ async function where(page: Page) {
 }
 
 let wsHook: (bot: number, data: string) => void = () => {};
+// Log what the server says about each bot's hub link (hub_peer), on change.
+const lastHubPeer = new Map<number, string>();
+function logHubPeer(bot: number, data: string) {
+  if (!data.startsWith('{"t":"hub_peer"')) return;
+  const v = String(JSON.parse(data).connected);
+  if (lastHubPeer.get(bot) === v) return;
+  lastHubPeer.set(bot, v);
+  scenario(`Bot-${bot + 1} server says hub sees its node: ${v}`);
+}
 
 async function launchOne(i: number, opts: { join: boolean }) {
   const browser = await puppeteer.launch({
@@ -82,7 +91,10 @@ async function launchOne(i: number, opts: { join: boolean }) {
     if (m.type() === "error" && !/404|favicon/.test(m.text())) console.log(`  [Bot-${i + 1}] ${m.text().slice(0, 200)}`);
   });
   // See the show's WebSocket messages as they arrive (faster than polling the DOM).
-  await page.exposeFunction("__botWs", (data: string) => wsHook(i, data));
+  await page.exposeFunction("__botWs", (data: string) => {
+    logHubPeer(i, data);
+    wsHook(i, data);
+  });
   await page.evaluateOnNewDocument(() => {
     const WS = window.WebSocket;
     window.WebSocket = class extends WS {
