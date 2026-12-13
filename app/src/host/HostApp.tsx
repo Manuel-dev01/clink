@@ -217,6 +217,12 @@ function Control({ id, token }: { id: string; token: string }) {
         <p>
           Players: <b>{s.players}</b> joined, <b>{s.ready}</b> ready · prize {ckb(s.prize)} CKB · {s.questionSecs}s per question {!s.hubOk && <span className="err">· HUB UNREACHABLE</span>}
         </p>
+        {s.escrow?.tranches > 0 && (
+          <p className="fine">
+            Sponsor escrow: {s.escrow.tranches} tranches, {ckb(s.escrow.total)} CKB · held {ckb(s.escrow.held)} ({s.escrow.heldCount}/{s.escrow.tranches}) · settled{" "}
+            {ckb(s.escrow.settled)} · refunded {ckb(s.escrow.refunded)}. Ending the show settles the tranches of questions that paid out and cancels the rest.
+          </p>
+        )}
         <p className="links">
           <a href={joinUrl} target="_blank" rel="noreferrer">Player link</a> · <a href={`/screen/${s.id}`} target="_blank" rel="noreferrer">Big screen</a> · <a href={`/proof/${s.id}`} target="_blank" rel="noreferrer">Proof page</a>
         </p>

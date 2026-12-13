@@ -5,6 +5,7 @@ import { ckb, ms, short, txUrl } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
 import { abandonStaleOpens, cashOut, keepHubLink, hubChannel, makeInvoice, type ChannelView, type Wallet } from "./node";
 import { useServerClock } from "../lib/clock";
+import { PoolBadge } from "../lib/PoolBadge";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 interface PayoutMsg {
@@ -225,6 +226,12 @@ export function PlayerApp({ showId }: { showId: string }) {
   const won = useMemo(() => Object.values(payouts).filter((p) => p.status === "success").reduce((s, p) => s + p.amount, 0), [payouts]);
   const correct = useMemo(() => Object.values(payouts).length, [payouts]);
 
+  // Before joining: the show's public state, for the prize-pool badge on the join card.
+  const [preview, setPreview] = useState<StateMsg | null>(null);
+  useEffect(() => {
+    if (!joined) getJson<StateMsg>(`/api/shows/${showId}`).then(setPreview).catch(() => {});
+  }, [joined, showId]);
+
   // ------------------------------------------------------------------ render
 
   if (tabBusy) return <Shell><div className="card center"><h2>Gbam! is open in another tab</h2><p>Your wallet can only run in one tab at a time. Close the other tab, then reload this one.</p></div></Shell>;
@@ -243,6 +250,7 @@ export function PlayerApp({ showId }: { showId: string }) {
         >
           <h1 className="logo">Gbam!</h1>
           <p className="lede">Live quiz. Every right answer is paid to your phone about a second later.</p>
+          {preview?.show.phase === "lobby" && <PoolBadge escrow={preview.show.escrow} />}
           <label>
             Display name
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="e.g. Ada" autoFocus />
@@ -290,6 +298,7 @@ export function PlayerApp({ showId }: { showId: string }) {
               {ckb(show.prize)} CKB for every right answer · {show.total} questions · {show.players} in the lobby
             </p>
           )}
+          {show && <PoolBadge escrow={show.escrow} />}
           <Stepper boot={boot} stage={stage} cfg={cfg} />
           {ready && <p className="ok-line">You're ready. The host will start soon: keep this tab open.</p>}
           <Explainer />

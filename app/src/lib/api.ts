@@ -42,6 +42,17 @@ export interface ShowState {
   answered: number;
   maxPlayers: number;
   hubOk: boolean;
+  escrow: EscrowSummary;
+}
+/** Sponsor escrow: hold invoices the sponsor paid to the hub, one per question (shannons). */
+export interface EscrowSummary {
+  tranches: number;
+  total: number;
+  held: number;
+  settled: number;
+  refunded: number;
+  heldCount: number;
+  locked: boolean;
 }
 export interface StateMsg {
   t: "state";

@@ -139,3 +139,13 @@ tr.abandoned td, tr.unknown td { color: var(--bad); }
   .grid2, .screen-lobby { grid-template-columns: 1fr; }
   .screen { padding: 16px; }
 }
+
+/* ---------- sponsor escrow */
+.pool-badge { display: inline-flex; align-items: center; gap: 0.45em; margin: 0.6em 0; padding: 0.35em 0.8em; border-radius: 99px; font-weight: 700; font-size: 0.95rem; border: 1px solid var(--line); color: var(--mute); }
+.pool-badge.locked { color: var(--ok); border-color: var(--ok); background: rgba(61, 220, 151, 0.08); }
+.pool-badge.partial { color: var(--accent); border-color: var(--accent); }
+.pool-badge.big { font-size: 1.6rem; padding: 0.4em 1em; }
+.escrow-st { font-weight: 700; }
+.escrow-st.held { color: var(--accent); }
+.escrow-st.settled { color: var(--ok); }
+.escrow-st.cancelled, .escrow-st.expired { color: var(--mute); }
