@@ -28,4 +28,5 @@
 | 2026-12-13 | Demo sponsor is paid by the server (`SPONSOR_AUTOPAY`, `SPONSOR_RPC`); third parties use `GET /api/shows/:id/escrow` + `scripts/sponsor-pay.ts` | We run the sponsor node for the demo, but the server never needs a real sponsor's RPC: the hub only sees the payments arrive. |
 | 2026-12-13 | Escrow is opt-in (`ESCROW=true`); the player and screen badge appears only once a tranche is held | A server without a sponsor node would otherwise create unpaid invoices for every show and fill the proof page with "never paid" rows. |
 | 2026-12-13 | Local sponsor → hub channel: 3,000 CKB, private, opened by the sponsor | Holds a few shows' tranches (default show: 10 questions × 100 CKB = 1,000 CKB). Hub auto-accepts (its threshold 100 CKB vs funding − 100 reserve). |
+| 2026-12-13 | Demo sponsor fnn runs on the VPS next to the hub (RPC 127.0.0.1:8237), own key generated there, 10k CKB from the faucet, 5,000 CKB channel to the hub; `ESCROW=true`, `SPONSOR_AUTOPAY=true` on the live server | Escrow agent's recommendation: settle/cancel need the sponsor online; a sleeping PC would leave TLCs held. VPS is now a git checkout of main (`git pull` to update). |
 | | | |

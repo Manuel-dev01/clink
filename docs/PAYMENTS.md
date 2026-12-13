@@ -97,3 +97,4 @@ Sponsor → hub channel: 3,000 CKB, private, opened by the sponsor at 17:36:42 U
 | Shows 10ad4ce0, fe25ef18, f3add38e (all tranches cancelled) | sponsor channel `local_balance` | unchanged (2,890 CKB; 2,878 for f3add38e) |
 | Show f3add38e (`SPONSOR_AUTOPAY=false`) | paid by `scripts/sponsor-pay.ts` | both tranches held, then cancelled at end |
 | Restart (show 10ad4ce0) | server killed and restarted while 2 tranches held | still held after restart; end → both cancelled |
+| VPS (Dec 13 ~18:05 UTC, sponsor fnn next to the live hub, 5,000 CKB sponsor → hub channel, ChannelReady ~60 s after open_channel) | show 2b8d845b, 3 × 100 CKB tranches, ended before any question | all 3 held (`locked: true`) within ~6 s of create; all 3 cancelled (300 CKB refunded) within ~8 s of end |
