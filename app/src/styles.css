@@ -86,6 +86,13 @@ label { display: block; margin: 0.8em 0; color: var(--mute); font-size: 0.9rem; 
 .result { font-size: 1.2rem; font-weight: 800; text-align: center; margin: 1em 0 0.2em; min-height: 1.5em; }
 .right-t { color: var(--ok); } .wrong-t { color: var(--mute); }
 .won { font-size: 1.4rem; }
+.statusline { margin: 0 0 0.8em; padding: 0.5em 0.8em; border-radius: 10px; background: var(--line); color: var(--fg); font-size: 0.9rem; font-weight: 600; }
+.statusline.warn { background: #3a1616; color: #ffb3b3; border: 1px solid var(--bad); }
+.warn-t { color: #ffb3b3; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.4em 1em; margin: 0.8em 0 1em; }
+.kv dt { color: var(--mute); }
+.kv dd { margin: 0; font-weight: 700; }
+.cashed { font-weight: 700; }
 .flash { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; text-align: center; background: radial-gradient(circle, rgba(255, 210, 63, 0.97), rgba(255, 170, 0, 0.97)); color: #111; animation: pop 0.35s ease-out; }
 .flash-amt { font-size: 3.4rem; font-weight: 900; }
 .flash-word { font-size: 4.6rem; font-weight: 900; letter-spacing: -0.04em; }

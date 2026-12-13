@@ -8,7 +8,7 @@ import { db } from "./db.ts";
 import { eventsFor, logEvent } from "./events.ts";
 import { hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
-import { payoutsFor, receiveFreshInvoice, startPayouts } from "./payouts.ts";
+import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
 import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, ShowError, start, type ShowRow } from "./show.ts";
 import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
@@ -162,9 +162,9 @@ app.get("/api/host/treasury", async (req) => {
 // ---------------------------------------------------------------- WebSocket protocol
 //
 // client → server: hello{showId,pubkey,address,name} | watch{showId} | answer{q,choice,invoice}
-//                  | invoice_for{payoutId,invoice} | ping
+//                  | invoice_for{payoutId,invoice} | visibility{visible} | cashout_started | ping
 // server → client: state, grant_sent, channel_status, question, reveal, payout, request_invoice,
-//                  show_end, answer_ok, error, pong
+//                  show_end, answer_ok, hub_peer{connected}, hub_ok{ok}, error, pong
 
 app.register(async (f) => {
   f.get("/ws", { websocket: true }, (socket, req) => {
@@ -210,13 +210,20 @@ app.register(async (f) => {
             registry.addPlayer(pk, sink);
             registry.watchShow(s.id, sink);
             sink.send(publicState(s));
+            // This player's answers and payouts in this show (reconnect / refresh), right after the
+            // state and before the onboarding check (which may wait on a CKB RPC): otherwise a
+            // returning player briefly sees "No answer this time". `replay` so the app shows payouts
+            // without celebrating each one again.
+            const mine = db.prepare("SELECT q, choice FROM answers WHERE show_id = ? AND pubkey = ?").all(s.id, pk);
+            sink.send({ t: "my_answers", answers: mine });
+            for (const po of payoutsFor(s.id).filter((x) => x.pubkey === pk))
+              sink.send({ t: "payout", replay: true, payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
+            sink.send({ t: "hub_peer", connected: hubState.peers.has(pk) });
             const p = await onboard(pk);
             sink.send(channelStatusMsg(p));
-            // payouts already made to this player in this show (reconnect / refresh)
-            for (const po of payoutsFor(s.id).filter((x) => x.pubkey === pk))
-              sink.send({ t: "payout", payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
-            const mine = db.prepare("SELECT q, choice FROM answers WHERE show_id = ? AND pubkey = ?").all(s.id, pk);
-            return sink.send({ t: "my_answers", answers: mine });
+            // invoice requests sent while this player was away
+            resendInvoiceRequests(pk);
+            return;
           }
 
           case "answer": {
@@ -231,6 +238,12 @@ app.register(async (f) => {
             if (!po) throw new Error("no such payout");
             const inv = await checkInvoice(String(msg.invoice), pubkey, po.amount);
             receiveFreshInvoice(Number(msg.payoutId), pubkey, inv.invoice);
+            return;
+          }
+
+          case "visibility": {
+            // The page went to the background or came back. Payouts wait while it's hidden (payouts.ts).
+            registry.setVisible(sink, msg.visible !== false);
             return;
           }
 

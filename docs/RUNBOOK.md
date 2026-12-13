@@ -27,6 +27,9 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
 | Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
 | Sponsor → hub channel (once) | `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'` then `… open_channel '{"pubkey":"<hub pubkey>","funding_amount":"0x45d964b800","public":false}'` (3,000 CKB) | wait for `ChannelReady` in `list_channels`; hub auto-accepts |
+| Robustness bots | `bots.ts <showId> 2 … --reload-at 2 \| --kill-at 2:ws-reveal --return-after 5 \| --hide-at 3:15 \| --dup-tab \| --wallet-cashout` | each scenario logs measured times as `[scenario]` lines (PAYMENTS.md "Robustness runs") |
+| Cut the hub link | `npx tsx scripts/bots/flaky-hub.ts`, server with `HUB_RPC=http://127.0.0.1:8247` and `HUB_PUBLIC_ADDR=/ip4/127.0.0.1/tcp/8249/ws/p2p/<peer id>`, then `curl -X POST "127.0.0.1:8246/down?what=p2p\|all&secs=20"` | simulates an unreachable / restarting hub without touching it |
+| Second stack | server `PORT=8798 DB_PATH=…`, app `GBAM_SERVER=http://127.0.0.1:8798 npx vite --port 5184`, bots `GBAM_APP=http://127.0.0.1:5184`, e2e `GBAM_API=http://127.0.0.1:8798` | next to a running dev stack (same hub) |
 
 Local limits: phones can't use it (needs HTTPS + WSS). See §2.
 
@@ -125,7 +128,7 @@ systemctl restart gbam-server        # hub restart only if its config changed
 | T−30 min | Create the show in /host (publishes the commitment and the escrow invoices; the sponsor pays them, and the lobby shows "Prize pool locked"). Open /screen/<id> on the projector. Post the join link. |
 | T−10 min | Lobby open; watch "Reached Ready" in /host. First-timers need minutes: ~80 s for a single open, 265–298 s for 9 at once (local, S3/S4). Opens are serialized in the hub at ~16–20 s each. (VPS show `0902670f` p50 495 s includes ~5 min the bots spent unconnected before the keepHubLink fix.) |
 | Start | /host → Start. Each question: Reveal (pays winners) → Next. |
-| End | Finish → salt + key revealed; players see Cash out / Keep. Escrow tranches of questions that paid out are settled, the rest cancelled (refunded). |
+| End | Finish → salt + key revealed; players see Cash out / Keep. Escrow tranches of questions that paid out are settled, the rest cancelled (refunded). `/wallet` shows balance and cashes out at any time, outside a show too. |
 | After | Proof page `/proof/<id>`; stats from /host; survey link. |
 
 Failure handling: see docs/PAYMENTS.md. Hub down → `systemctl restart gbam-hub`; the server resumes question timers and reconciles in-flight payouts on restart (`resumeShows`, `recover`).

@@ -10,7 +10,7 @@ import { db, now } from "./db.ts";
 import { logEvent } from "./events.ts";
 import { hub, toHex, RpcError } from "./hub.ts";
 import { hubState, readyChannel } from "./hubState.ts";
-import { notify } from "./notify.ts";
+import { notify, registry } from "./notify.ts";
 import { balanceOf, sendGrantTx } from "./ckb.ts";
 
 export type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
@@ -82,6 +82,13 @@ export async function onboard(pubkey: string) {
   if (["grant_queued", "granting", "open_queued", "opening"].includes(p.stage)) {
     notify.player(pubkey, channelStatusMsg(p));
     return p;
+  }
+  // The channel went away (cash-out, or a force close by the hub) and the player said hello before
+  // the open queue noticed: record the closure (close tx, event) before re-onboarding, as the
+  // open queue would have. Seen when a tab died mid-payout and came back 35 s later.
+  if (p.stage === "ready" && p.channel_id) {
+    await channelGone(p, false);
+    p = getPlayer(pubkey)!;
   }
   // new, failed, or a returning player whose channel was closed (cash-out).
   const bal = await balanceOf(address);
@@ -262,7 +269,7 @@ async function failedOpenReason(p: PlayerRow): Promise<string> {
 }
 
 const checkingGone = new Set<string>();
-async function channelGone(p: PlayerRow) {
+async function channelGone(p: PlayerRow, reonboard = true) {
   if (checkingGone.has(p.pubkey)) return;
   checkingGone.add(p.pubkey);
   try {
@@ -271,8 +278,16 @@ async function channelGone(p: PlayerRow) {
     // Wait until it is Closed: while ShuttingDown the shutdown tx hash is not known yet.
     if (ch && ch.state.state_name !== "Closed") return;
     const closeTx = ch?.shutdown_transaction_hash ?? null;
-    setStage(p.pubkey, "new", "channel closed", { cashed_out_at: now(), close_tx: closeTx });
+    // A hello may have re-onboarded the player meanwhile: record the close, keep the newer stage.
+    if (getPlayer(p.pubkey)?.stage === "ready") setStage(p.pubkey, "new", "channel closed", { cashed_out_at: now(), close_tx: closeTx });
+    else db.prepare("UPDATE players SET cashed_out_at = ?, close_tx = ? WHERE pubkey = ?").run(now(), closeTx, p.pubkey);
     logEvent(null, "channel_closed", { pubkey: p.pubkey, channelId: p.channel_id, closeTx, flags: ch?.state.state_flags ?? null });
+    // A force close (not the player's own cash-out) while they're still in the show: start a new
+    // channel now instead of waiting for their next hello, or every later prize waits for a reload.
+    if (reonboard && /UNCOOPERATIVE/.test(ch?.state.state_flags ?? "") && registry.isOnline(p.pubkey) && getPlayer(p.pubkey)?.stage === "new") {
+      logEvent(null, "reonboard_after_force_close", { pubkey: p.pubkey, channelId: p.channel_id });
+      void onboard(p.pubkey).catch(() => {});
+    }
   } catch {
     /* try again next tick */
   } finally {

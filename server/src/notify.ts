@@ -5,6 +5,7 @@ export interface Sink {
 
 const players = new Map<string, Set<Sink>>(); // pubkey -> sockets (normally one)
 const showSinks = new Map<string, Set<Sink>>(); // showId -> players, screens and hosts watching it
+const hidden = new WeakSet<Sink>(); // player sockets whose page reported document.visibilityState = "hidden"
 
 function add<K>(m: Map<K, Set<Sink>>, k: K, s: Sink) {
   let set = m.get(k);
@@ -24,6 +25,13 @@ export const registry = {
   watchShow: (showId: string, s: Sink) => add(showSinks, showId, s),
   unwatchShow: (showId: string, s: Sink) => del(showSinks, showId, s),
   isOnline: (pubkey: string) => (players.get(pubkey)?.size ?? 0) > 0,
+  onlinePlayers: () => [...players.keys()],
+  setVisible: (s: Sink, visible: boolean) => (visible ? hidden.delete(s) : hidden.add(s)),
+  /** Connected, but every socket of this player says its page is hidden (phone locked, app switched). */
+  isHidden: (pubkey: string) => {
+    const set = players.get(pubkey);
+    return !!set && set.size > 0 && [...set].every((s) => hidden.has(s));
+  },
 };
 
 export const notify = {
@@ -32,5 +40,11 @@ export const notify = {
   },
   show(showId: string, msg: object) {
     for (const s of showSinks.get(showId) ?? []) s.send(msg);
+  },
+  /** Every socket watching any show (players, screens, hosts). */
+  everyone(msg: object) {
+    const all = new Set<Sink>();
+    for (const set of showSinks.values()) for (const s of set) all.add(s);
+    for (const s of all) s.send(msg);
   },
 };
