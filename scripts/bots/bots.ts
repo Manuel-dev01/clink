@@ -394,8 +394,13 @@ const endWatch = setInterval(async () => {
       scenario(`/wallet after cash-out: ${kv2.replace(/copy|explorer/g, "").slice(0, 300)}`);
     }
     cashDone = true;
-  } catch {
-    /* busy */
+  } catch (e) {
+    // Before the end screen this is just a busy page; after it, say why the cash-out step stopped
+    // (on the VPS regression run it died silently and Bot-1 never pressed Cash out).
+    if (ended) {
+      scenario(`end-of-show step failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+      cashDone = true;
+    }
   }
 }, 1000);
 
