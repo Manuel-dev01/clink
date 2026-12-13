@@ -108,9 +108,10 @@ function tick() {
   if (!hubState.ok) return;
   const t = now();
 
-  // waiting → queued / awaiting_invoice once the channel is ready and the player's node is connected
+  // waiting → queued / awaiting_invoice once the channel is ready, the player's node is connected
+  // and their page is not hidden (see canReceive)
   for (const p of db.prepare("SELECT * FROM payouts WHERE status = 'waiting'").all() as unknown as PayoutRow[]) {
-    if (!readyChannel(p.pubkey) || !hubState.peers.has(p.pubkey)) continue;
+    if (!canReceive(p.pubkey)) continue;
     if (p.next_method === "fresh_invoice") requestInvoice(p);
     else publish(update(p.id, { status: "queued" }));
   }
@@ -132,7 +133,7 @@ function tick() {
     // A player whose node is offline (tab closed, phone asleep, hub restarting) can't receive:
     // sending now would only burn one of the three attempts (and the answer's own invoice).
     // Wait for the node to reconnect instead; the waiting loop above re-queues it.
-    if (!readyChannel(p.pubkey) || !hubState.peers.has(p.pubkey)) {
+    if (!canReceive(p.pubkey)) {
       publish(update(p.id, { status: "waiting" }));
       continue;
     }
@@ -153,6 +154,16 @@ export function resendInvoiceRequests(pubkey: string) {
     notify.player(p.pubkey, { t: "request_invoice", payoutId: p.id, showId: p.show_id, q: p.q, amount: p.amount });
   }
   return rows.length;
+}
+
+/**
+ * Send only to a player who can answer within fnn's 30 s: a TLC the player's node does not ack in
+ * time makes the hub force-close the channel (fnn channel.rs PEER_CHANNEL_RESPONSE_TIMEOUT; seen
+ * with a tab killed mid-payout and with the hub link cut at the reveal, PAYMENTS.md). So: a ready
+ * channel, the node connected, and the page not reported hidden (a locked phone may freeze it).
+ */
+function canReceive(pubkey: string) {
+  return !!readyChannel(pubkey) && hubState.peers.has(pubkey) && !registry.isHidden(pubkey);
 }
 
 function requestInvoice(p: PayoutRow) {
@@ -269,8 +280,12 @@ function settle(payoutId: number, n: number, pay: Payment) {
   } else if (pay.status === "Failed") {
     failed(payoutId, n, pay.payment_hash, pay.failed_error ?? "failed");
   } else {
-    // still Created/Inflight after the fast poll: reconcile loop
+    // still Created/Inflight after the fast poll: reconcile loop. Say so (once), so the player sees
+    // a slow payment as slow rather than a spinner. Seen when the player's tab died with the TLC
+    // in flight: fnn then force-closes the channel after 30 s and the TLC waits for its expiry.
     markAttempt(payoutId, n, { status: pay.status, payment_hash: pay.payment_hash });
+    const p = getPayout(payoutId);
+    if (p.status === "inflight" && !p.reason) publish(update(payoutId, { reason: "still in flight after 20 s; the hub keeps checking it" }));
   }
 }
 
@@ -294,6 +309,26 @@ function abandon(p: PayoutRow, reason: string) {
 
 /** Attempts that outlived the fast poll, or were in flight when the server restarted. */
 async function reconcile() {
+  // An invoice send whose send_payment got no answer while the hub was unreachable also failed to
+  // parse_invoice, so its hash was never recorded: without it the loop below skips the attempt,
+  // and the Unknown attempt blocks every retry. Fill the hash in once the hub answers again.
+  const noHash = db
+    .prepare(
+      `SELECT a.payout_id, a.n, p.invoice FROM payout_attempts a JOIN payouts p ON p.id = a.payout_id
+       WHERE a.status = 'Unknown' AND a.payment_hash IS NULL AND a.method = 'invoice' AND p.status = 'inflight' AND p.invoice IS NOT NULL`,
+    )
+    .all() as { payout_id: number; n: number; invoice: string }[];
+  for (const r of noHash) {
+    if (active.has(r.payout_id)) continue;
+    try {
+      const { invoice } = await hub.parseInvoice(r.invoice);
+      markAttempt(r.payout_id, r.n, { status: "Unknown", payment_hash: invoice.data.payment_hash });
+      update(r.payout_id, { payment_hash: invoice.data.payment_hash });
+    } catch {
+      /* hub still unreachable; next round */
+    }
+  }
+
   const rows = db
     .prepare(
       `SELECT a.payout_id, a.n, a.payment_hash, a.started_at FROM payout_attempts a JOIN payouts p ON p.id = a.payout_id
