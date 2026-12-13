@@ -8,7 +8,7 @@ import { db } from "./db.ts";
 import { eventsFor, logEvent } from "./events.ts";
 import { hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
-import { payoutsFor, receiveFreshInvoice, startPayouts } from "./payouts.ts";
+import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
 import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, ShowError, start, type ShowRow } from "./show.ts";
 import { registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
@@ -204,11 +204,15 @@ app.register(async (f) => {
             sink.send(publicState(s));
             const p = await onboard(pk);
             sink.send(channelStatusMsg(p));
-            // payouts already made to this player in this show (reconnect / refresh)
+            // payouts already made to this player in this show (reconnect / refresh); `replay` so the
+            // app shows them without celebrating each one again
             for (const po of payoutsFor(s.id).filter((x) => x.pubkey === pk))
-              sink.send({ t: "payout", payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
+              sink.send({ t: "payout", replay: true, payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
             const mine = db.prepare("SELECT q, choice FROM answers WHERE show_id = ? AND pubkey = ?").all(s.id, pk);
-            return sink.send({ t: "my_answers", answers: mine });
+            sink.send({ t: "my_answers", answers: mine });
+            // invoice requests sent while this player was away
+            resendInvoiceRequests(pk);
+            return;
           }
 
           case "answer": {

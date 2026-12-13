@@ -129,14 +129,30 @@ function tick() {
   const queued = db.prepare("SELECT * FROM payouts WHERE status = 'queued' ORDER BY created_at, id LIMIT ?").all(slots) as unknown as PayoutRow[];
   for (const p of queued) {
     if (active.has(p.id)) continue;
-    if (!readyChannel(p.pubkey)) {
-      update(p.id, { status: "waiting" });
+    // A player whose node is offline (tab closed, phone asleep, hub restarting) can't receive:
+    // sending now would only burn one of the three attempts (and the answer's own invoice).
+    // Wait for the node to reconnect instead; the waiting loop above re-queues it.
+    if (!readyChannel(p.pubkey) || !hubState.peers.has(p.pubkey)) {
+      publish(update(p.id, { status: "waiting" }));
       continue;
     }
     slots--;
     active.add(p.id);
     attempt(p).finally(() => active.delete(p.id));
   }
+}
+
+/**
+ * A player said hello again (reload, reconnect): re-send any invoice request they may have missed
+ * while offline, and restart its wait so they get the full window to answer.
+ */
+export function resendInvoiceRequests(pubkey: string) {
+  const rows = db.prepare("SELECT * FROM payouts WHERE pubkey = ? AND status = 'awaiting_invoice'").all(pubkey) as unknown as PayoutRow[];
+  for (const p of rows) {
+    update(p.id, { awaiting_since: now() });
+    notify.player(p.pubkey, { t: "request_invoice", payoutId: p.id, showId: p.show_id, q: p.q, amount: p.amount });
+  }
+  return rows.length;
 }
 
 function requestInvoice(p: PayoutRow) {
