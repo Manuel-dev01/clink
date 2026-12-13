@@ -20,4 +20,5 @@
 | 2026-12-13 | Domain: free sslip.io names (gbam.45-32-179-191.sslip.io, hub.45-32-179-191.sslip.io) | Owner's choice. Let's Encrypt cert via certbot standalone, registered without an email. |
 | 2026-12-13 | Live hub and treasury use new keys generated on the VPS; local keys stay local | One key must not run in two fnn stores. Funded from the local treasury: 40 × 450 CKB hub cells + 40,000 CKB treasury (tx 0x1cc15cd09657d215b621086a2fe206f94e9db5537ec50615cb2674a343a55157). |
 | 2026-12-13 | Player app redials the hub every 5 s when it is missing from list_peers | First VPS run: 3 bots loaded the page while nginx restarted, their single bootnode dial failed, and the hub's opens failed with "Peer not found". |
+| 2026-12-13 | nginx config uses `listen 443 ssl http2;`, not `http2 on;` | Ubuntu 24.04 ships nginx 1.24.0, which rejects `http2 on;` (added in 1.25.1); the first setup run failed at `nginx -t`. |
 | | | |

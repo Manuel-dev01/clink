@@ -25,8 +25,8 @@ export interface NodeOptions {
   slot?: string; // separates wallets (and IndexedDB prefixes) on one origin
   /**
    * Auto-accept threshold, in CKB. fnn compares it with the OpenChannel message's funding_amount,
-   * which is the opener's funding MINUS its own 100 CKB reserve (channel.rs: `funding_amount:
-   * channel.to_local_amount`; check in network.rs will_auto_accept_open_channel). So for a 400 CKB
+   * which is the opener's funding MINUS its own 100 CKB reserve (fnn v0.10.1: channel.rs:5560
+   * `funding_amount: channel.to_local_amount`; inline check at network.rs:1776-1778). So for a 400 CKB
    * channel the acceptor sees 300: pass (channel size − RESERVE_CKB), not the channel size.
    */
   minChannelCkb?: bigint;
