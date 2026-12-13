@@ -107,8 +107,10 @@ const broadcast = (s: ShowRow) => notify.show(s.id, publicState(s));
 export function join(showId: string, pubkey: string, device: string | undefined) {
   const s = getShow(showId);
   if (!s) throw new ShowError("no such show");
-  if (s.status === "ended" || s.status === "settled") throw new ShowError("this show has ended");
   const existing = db.prepare("SELECT 1 FROM show_players WHERE show_id = ? AND pubkey = ?").get(showId, pubkey);
+  // Players who were in the show may reconnect after it ends (phone slept, server restarted): they
+  // need the end screen to see their winnings and cash out. Only newcomers are turned away.
+  if (!existing && (s.status === "ended" || s.status === "settled")) throw new ShowError("this show has ended");
   if (!existing) {
     const n = (db.prepare("SELECT COUNT(*) n FROM show_players WHERE show_id = ?").get(showId) as { n: number }).n;
     if (n >= s.max_players) throw new ShowError("this show is full");
