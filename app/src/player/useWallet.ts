@@ -1,0 +1,125 @@
+// React hooks shared by the show page (/s/:id) and the wallet page (/wallet): one-tab lock,
+// starting the player's Fiber node, the hub link and the channel balance.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getJson, type AppConfig } from "../lib/api";
+import { RESERVE_CKB, startPlayerNode } from "../lib/fiberNode";
+import { bootErrorText } from "./env";
+import { hubChannel, keepHubLink, type ChannelView, type Wallet } from "./node";
+
+export const WALLET_SLOT = "main";
+const LOCK = "gbam-wallet";
+
+export type LockState = "pending" | "held" | "busy";
+
+/**
+ * One wallet per browser: a second tab would start a second node on the same IndexedDB.
+ * The node may only start once this returns "held" (and `enabled` is true). A tab that finds the lock taken shows
+ * "busy" and queues for the lock, so it takes over by itself when the other tab closes.
+ */
+export function useWalletLock(enabled: boolean): LockState {
+  const [s, setS] = useState<LockState>(() => ("locks" in navigator ? "pending" : "held"));
+  useEffect(() => {
+    // Only pages that will start the node take the lock (not an unsupported browser, not /wallet without a wallet).
+    if (!enabled || !("locks" in navigator)) return;
+    let release: () => void = () => {};
+    let gone = false;
+    const hold = () => {
+      if (gone) return;
+      setS("held");
+      return new Promise<void>((r) => (release = r));
+    };
+    navigator.locks
+      .request(LOCK, { ifAvailable: true }, (lock) => {
+        if (lock) return hold();
+        if (gone) return;
+        setS("busy");
+        // Wait in line (outside this callback, which must return to free the ifAvailable request).
+        setTimeout(() => navigator.locks.request(LOCK, () => hold()).catch(() => {}), 0);
+      })
+      .catch(() => setS("held")); // locks API present but refused (e.g. opaque origin): don't block play
+    return () => {
+      gone = true;
+      release();
+    };
+  }, [enabled]);
+  return s;
+}
+
+export type Boot = "idle" | "booting" | "up" | "error";
+/** "connecting": not reached yet since the node started; "down": was connected, lost it. */
+export type HubLink = "connecting" | "up" | "down";
+
+async function fetchConfig(tries = 5): Promise<AppConfig> {
+  for (let i = 1; ; i++) {
+    try {
+      return await getJson<AppConfig>("/api/config");
+    } catch (e) {
+      if (i >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * i));
+    }
+  }
+}
+
+/** Start the player's node once `enabled` turns true; keep it linked to the hub; poll the prize channel. */
+export function useWalletNode(enabled: boolean) {
+  const [boot, setBoot] = useState<Boot>("idle");
+  const [bootError, setBootError] = useState("");
+  const [cfg, setCfg] = useState<AppConfig | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [hubLink, setHubLink] = useState<HubLink>("connecting");
+  // undefined = not read yet; null = no channel with the hub
+  const [channel, setChannel] = useState<ChannelView | null | undefined>(undefined);
+  const walletRef = useRef<Wallet | null>(null);
+
+  const refreshChannel = useCallback(async () => {
+    const w = walletRef.current;
+    if (!w) return;
+    try {
+      setChannel(await hubChannel(w, true));
+    } catch {
+      /* node busy */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false;
+    let unlink: (() => void) | undefined;
+    (async () => {
+      setBoot("booting");
+      try {
+        const c = await fetchConfig();
+        setCfg(c);
+        const node = await startPlayerNode({
+          hubAddr: c.hubAddr,
+          ckbRpcUrl: c.ckbRpcUrl,
+          slot: WALLET_SLOT,
+          minChannelCkb: BigInt(Math.floor(c.channel / 1e8)) - RESERVE_CKB,
+        });
+        if (stop) return;
+        const w: Wallet = { node, hubPubkey: c.hubPubkey };
+        walletRef.current = w;
+        unlink = keepHubLink(w, c.hubAddr, (up) => setHubLink((prev) => (up ? "up" : prev === "connecting" ? "connecting" : "down")));
+        setWallet(w);
+        setBoot("up");
+      } catch (e) {
+        if (stop) return;
+        setBoot("error");
+        setBootError(bootErrorText(e));
+      }
+    })();
+    return () => {
+      stop = true;
+      unlink?.();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (boot !== "up") return;
+    refreshChannel();
+    const id = setInterval(refreshChannel, 4000);
+    return () => clearInterval(id);
+  }, [boot, refreshChannel]);
+
+  return { boot, bootError, cfg, wallet, walletRef, hubLink, channel, setChannel, refreshChannel };
+}

@@ -52,3 +52,8 @@ export async function loadOrCreateKeys(slot = "default"): Promise<{ keys: Player
   await kvSet(k, keys);
   return { keys, fresh: true };
 }
+
+/** True if this browser already holds a wallet in `slot` (never creates one). */
+export async function hasKeys(slot = "default"): Promise<boolean> {
+  return (await kvGet<PlayerKeys>(`keys:${slot}`)) != null;
+}
