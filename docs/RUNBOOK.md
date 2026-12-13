@@ -19,6 +19,9 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Host console | http://127.0.0.1:5173/host | token = `HOST_TOKEN` in `server/.env` |
 | Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | headless Chrome running the real player app |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` then `… run <showId> 3` | prints stats, appends `spikes/results/e2e.jsonl` |
+| Robustness bots | `bots.ts <showId> 2 … --reload-at 2 \| --kill-at 2:ws-reveal --return-after 5 \| --hide-at 3:15 \| --dup-tab \| --wallet-cashout` | each scenario logs measured times as `[scenario]` lines (PAYMENTS.md "Robustness runs") |
+| Cut the hub link | `npx tsx scripts/bots/flaky-hub.ts`, server with `HUB_RPC=http://127.0.0.1:8247` and `HUB_PUBLIC_ADDR=/ip4/127.0.0.1/tcp/8249/ws/p2p/<peer id>`, then `curl -X POST "127.0.0.1:8246/down?what=p2p\|all&secs=20"` | simulates an unreachable / restarting hub without touching it |
+| Second stack | server `PORT=8798 DB_PATH=…`, app `GBAM_SERVER=http://127.0.0.1:8798 npx vite --port 5184`, bots `GBAM_APP=http://127.0.0.1:5184`, e2e `GBAM_API=http://127.0.0.1:8798` | next to a running dev stack (same hub) |
 
 Local limits: phones can't use it (needs HTTPS + WSS). See §2.
 
@@ -46,7 +49,7 @@ TODO: docker compose (hub, sponsor, 2 bots, server, app), per MASTER_PROMPT §5.
 | T−30 min | Create the show in /host (publishes the commitment). Open /screen/<id> on the projector. Post the join link. |
 | T−10 min | Lobby open; watch "Reached Ready" in /host. First-timers need ~1.5–5 min (S3/S4). |
 | Start | /host → Start. Each question: Reveal (pays winners) → Next. |
-| End | Finish → salt + key revealed; players see Cash out / Keep. |
+| End | Finish → salt + key revealed; players see Cash out / Keep. `/wallet` shows balance and cashes out at any time, outside a show too. |
 | After | Proof page `/proof/<id>`; stats from /host; survey link. |
 
 Failure handling: see PAYMENTS.md. Hub down → `systemctl restart gbam-hub`; server resumes timers and reconciles in-flight payouts on restart.

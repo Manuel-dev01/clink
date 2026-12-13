@@ -145,3 +145,13 @@ What this means for the product:
 The choice between A and A2 is one flag (`one_way`) in the open queue, so Phase 1 work does not depend on it. Building Phase 1 on A while waiting for the owner's decision.
 
 Decision, logged in `../DECISIONS.md`: **A**, chosen by the owner on Dec 13.
+
+## R1: dead links and the 30 s force close (Sun Dec 13, 17:47–18:45 UTC, local)
+
+Phase 2 robustness work. Local hub fnn 0.10.1; the browser P2P link and the hub RPC go through `scripts/bots/flaky-hub.ts` so they can be cut without touching the hub. Full run table in `docs/PAYMENTS.md` ("Robustness runs").
+
+- **fnn force-closes a channel 30 s after an unacked TLC.** A bot killed the instant the reveal reached its tab: hub log `Channel 0x9ae2… from peer 0365… is inactive for a time, shutting down it forcefully` 30.0 s after the send. Same with the hub link cut for 30 s at the reveal: both channels closed 30.04 s after the sends. Source: `PEER_CHANNEL_RESPONSE_TIMEOUT = 30 * 1000` in `channel.rs` (develop snapshot `research/fiber-source-b417b1d`; the 0.10.1 binary logs the same message). Back within 5 s instead: the TLC settled after the reconnect, paid 13.7 s after the reveal, channel kept.
+- After that force close, the hub's payment stayed Inflight for 4 min 21 s, then turned Failed (`PermanentChannelFailure`, then "Insufficient balance: max outbound liquidity 0").
+- **A browser node keeps a dead hub link in its own `list_peers` for ~52 s** after the socket was destroyed (polled every second during a 20 s cut), and only redials after that, 32 s after the link was back. The hub's `list_peers` drops the player within a refresh. So `keepHubLink` alone can't beat the 30 s: the show server now tells each player when the hub stops seeing their node (`hub_peer`) and the app redials after 5 s. With it: redial 1.5 s after the link came back; a 20 s cut at the reveal kept both channels and both payments (23.0 s).
+- A first version of the redial waited for a "seen again" message that never came when the redial was faster than the server's 2 s hub refresh, so it kept redialling a healthy link (run I: "Reconnecting…" shown for 70–106 s while every payment succeeded). Now it only acts while the "not seen" reports are fresh (< 4.5 s old).
+- Reload / rejoin times (auto-rejoin, returning wallet with a channel): back on the question card 4.2 s and 4.5 s after a reload; lobby reload to "You're ready" 6.0 s; relaunching a killed tab back on the question card 7.5–8.4 s.
