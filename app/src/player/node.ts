@@ -60,11 +60,14 @@ export interface HubLink {
 }
 
 const REMOTE_GRACE_MS = 5000;
+/** The server repeats "not seen" every ~2 s while it lasts; older than this, it has stopped. */
+const REMOTE_FRESH_MS = 4500;
 
 export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean) => void, everyMs = 5000): HubLink {
   let last: boolean | undefined;
   let busy = false;
   let remoteDownSince: number | null = null;
+  let lastRemoteFalse = 0;
   let stopped = false;
   const tick = async () => {
     if (busy || stopped) return;
@@ -72,6 +75,8 @@ export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean)
     try {
       const r = await w.node.fiber.invokeCommand("list_peers", []);
       const listed = ((r?.peers ?? []) as { pubkey: string }[]).some((p) => p.pubkey === w.hubPubkey);
+      // Act only while the server is still saying "not seen": never relink on a stale report.
+      if (Date.now() - lastRemoteFalse > REMOTE_FRESH_MS) remoteDownSince = null;
       const stale = listed && remoteDownSince != null && Date.now() - remoteDownSince >= REMOTE_GRACE_MS;
       const up = listed && !stale;
       if (up !== last) onChange?.(up);
@@ -96,7 +101,8 @@ export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean)
     },
     remote(connected) {
       if (connected) remoteDownSince = null;
-      else if (remoteDownSince == null) {
+      else lastRemoteFalse = Date.now();
+      if (!connected && remoteDownSince == null) {
         remoteDownSince = Date.now();
         setTimeout(tick, REMOTE_GRACE_MS + 100);
       }
