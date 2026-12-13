@@ -45,8 +45,8 @@ export function CashOut(p: {
         <a href={txUrl(channel.closeTx)} target="_blank" rel="noreferrer">
           {short(channel.closeTx)}
         </a>
-        ), usually because this wallet went offline while a prize was on its way. What it held is settled on-chain to your
-        address after the channel's safety delay; a new channel is opened for your next prizes.
+        ), usually because this wallet went offline while a prize was on its way. Its funds stay locked on-chain until the
+        channel's safety delay ends, so keep this browser's wallet. A new channel is opened for your next prizes.
       </p>
     );
   if (channel?.closeTx)
