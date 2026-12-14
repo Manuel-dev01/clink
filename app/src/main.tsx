@@ -1,5 +1,11 @@
 import { createRoot } from "react-dom/client";
+import "./theme.css";
 import "./styles.css";
+// Page stylesheets (one bundle; each page owns its file).
+import "./player/player.css";
+import "./host/host.css";
+import "./screen/screen.css";
+import "./proof/proof.css";
 import { PlayerApp } from "./player/PlayerApp";
 import { WalletApp } from "./player/WalletApp";
 import { HostApp } from "./host/HostApp";

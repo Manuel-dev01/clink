@@ -1,0 +1,23 @@
+/* ---------- big screen */
+.screen { min-height: 100vh; padding: 24px 40px; font-size: 1.3rem; }
+.screen-bar { display: flex; justify-content: space-between; align-items: center; color: var(--mute); margin-bottom: 3vh; }
+.screen-bar .logo-sm { font-size: 2rem; }
+.screen-lobby { display: grid; grid-template-columns: minmax(260px, 34vw) 1fr; gap: 4vw; align-items: center; }
+.screen-lobby h1 { font-size: 4rem; color: var(--accent); }
+.qr { background: #fff; border-radius: 18px; padding: 10px; }
+.qr svg { width: 100%; height: auto; display: block; }
+.huge { font-size: 2.2rem; font-weight: 800; }
+.big-t { font-size: 1.6rem; }
+.screen-q .qtext { font-size: 3rem; }
+.screen-q .choice { min-height: 120px; font-size: 1.8rem; }
+.screen-q .count { font-size: 3rem; }
+.choice .bar { position: absolute; left: 0; bottom: 0; height: 8px; background: rgba(255, 255, 255, 0.8); transition: width 0.6s; }
+.wave { margin-top: 3vh; text-align: center; }
+.wave .dots { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 1em; }
+.wave .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--line); transition: background 0.2s, transform 0.2s; }
+.wave .dot.paid { background: var(--accent); transform: scale(1.25); animation: pop 0.3s; }
+.screen-end h1 { font-size: 4rem; color: var(--accent); }
+.board { font-size: 2rem; padding-left: 1.4em; }
+.board li { display: flex; justify-content: space-between; padding: 0.3em 0; border-bottom: 1px solid var(--line); max-width: 900px; }
+
+@media (max-width: 700px) { .screen-lobby { grid-template-columns: 1fr; } .screen { padding: 16px; } }

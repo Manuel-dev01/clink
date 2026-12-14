@@ -1,0 +1,131 @@
+/*
+ * Clink! design system: tokens, fonts, and a few primitives every page shares.
+ * Fonts are self-hosted from /fonts (Bricolage Grotesque and Instrument Serif, both SIL OFL 1.1).
+ * Page-specific styles live next to each page (player.css, screen.css, host.css, proof.css, landing.css).
+ */
+@font-face {
+  font-family: "Clink Sans";
+  src: url(/fonts/bricolage-latin.woff2) format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Clink Sans";
+  src: url(/fonts/bricolage-latin-ext.woff2) format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Clink Serif";
+  src: url(/fonts/instrument-serif-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  /* stage (dark) */
+  --ink: #0f0d0b;        /* page background */
+  --ink-1: #1a1714;      /* card */
+  --ink-2: #24201b;      /* raised / input */
+  --line: #332d26;       /* hairline */
+  --line-2: #4a4136;     /* outline buttons, strong lines */
+  --dim: #7a7062;        /* disabled text */
+  --mute: #cfc7b8;       /* secondary text */
+  --soft: #e4ddd0;       /* body text on dark */
+  --fg: #f2ede4;         /* primary text on dark */
+
+  /* paper (light) */
+  --paper: #f7f5f0;
+  --paper-2: #e8e2d6;
+  --paper-line: #d6cdbc;
+  --paper-mute: #5e5547;
+  --paper-ink: #1a1714;
+  --gold-wash: #f3e6c4;
+
+  /* money */
+  --gold: #ffc22e;
+  --gold-soft: #ffd98a;
+  --gold-deep: #d99000;
+  --gold-ink: #8a5a00;   /* gold text on paper */
+
+  /* status */
+  --ok: #2e9e6b;
+  --mint: #7ee0b5;
+  --bad: #e5484d;
+  --bad-soft: #ff8a8e;
+
+  /* player coin colours */
+  --coin-0: #ffc22e;
+  --coin-1: #ffd98a;
+  --coin-2: #7ee0b5;
+  --coin-3: #ff9a8b;
+  --coin-4: #8fd3ff;
+
+  --sans: "Clink Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Clink Serif", Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --coin-grad: radial-gradient(circle at 35% 30%, #fff1bf 0, #ffd25a 30%, #ffc22e 60%, #d99000 100%);
+  --coin-grad-sm: radial-gradient(circle at 35% 30%, #fff1bf, #ffc22e 55%, #d99000);
+
+  font-family: var(--sans);
+  color: var(--fg);
+  background: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
+}
+
+@keyframes cDrop { 0% { transform: translateY(-240px) rotateX(75deg); opacity: 0 } 12% { opacity: 1 } 70% { transform: translateY(0) rotateX(0) } 82% { transform: translateY(-12px) rotateX(8deg) } 100% { transform: none } }
+@keyframes cRing { 0% { transform: scale(.35); opacity: .95 } 100% { transform: scale(2.6); opacity: 0 } }
+@keyframes cStamp { 0% { transform: scale(1.7) rotate(-6deg); opacity: 0 } 100% { transform: rotate(-3deg); opacity: 1 } }
+@keyframes cUp { 0% { opacity: 0; transform: translateY(10px) } 100% { opacity: 1; transform: none } }
+@keyframes cTick { 0% { transform: translateY(-14px) scale(.6); opacity: 0 } 100% { transform: none; opacity: 1 } }
+@keyframes cPulse { 50% { opacity: .45 } }
+@media (prefers-reduced-motion: reduce) {
+  .c-anim, .c-anim * { animation: cUp 200ms linear both !important; }
+}
+
+/* ---------- primitives */
+.serif { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+.c-wordmark { font-weight: 800; letter-spacing: -0.05em; display: inline-flex; align-items: baseline; color: var(--fg); text-decoration: none; }
+.c-wordmark svg { height: .76em; width: auto; margin-left: .03em; }
+
+.c-btn {
+  all: unset; box-sizing: border-box; cursor: pointer;
+  min-height: 58px; border-radius: 999px; padding: 0 24px;
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--sans); font-weight: 800; font-size: 18px;
+  background: var(--gold); color: var(--ink);
+  transition: transform .08s, opacity .2s;
+}
+.c-btn:active:not(:disabled) { transform: scale(.98); }
+.c-btn:focus-visible { outline: 3px solid var(--gold-soft); outline-offset: 3px; }
+.c-btn:disabled { opacity: .5; cursor: default; }
+.c-btn.ghost { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px var(--line-2); font-weight: 700; }
+.c-btn.dark { background: var(--paper-ink); color: var(--paper); }
+.c-btn.sm { min-height: 44px; font-size: 15px; padding: 0 18px; }
+.c-btn .sub { display: block; font-size: 13px; font-weight: 500; }
+.c-btn.two-line { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-height: 64px; }
+
+.c-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: var(--ink-2); font-size: 13px; font-weight: 600; color: var(--mute); }
+.c-chip.gold { color: var(--gold); font-weight: 700; }
+.c-chip.ok { background: var(--ok); color: #fff; font-weight: 700; }
+.c-chip.light { background: var(--fg); color: var(--ink); font-weight: 700; }
+.c-tag { padding: 3px 10px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--dim); color: var(--mute); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+
+.c-avatar { flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: var(--ink); width: 40px; height: 40px; font-size: 15px; }
+.c-avatar.me { box-shadow: 0 0 0 3px var(--ink), 0 0 0 5px var(--fg); }
+.c-coin { flex: none; display: inline-block; border-radius: 50%; background: var(--coin-grad-sm); width: 20px; height: 20px; }
+
+.c-card { background: var(--ink-1); border-radius: 24px; overflow: hidden; }
+.c-rows > * { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.c-rows > *:last-child { border-bottom: 0; }
+
+.c-link { all: unset; cursor: pointer; color: var(--gold-soft); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.c-link:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+
+.c-eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
