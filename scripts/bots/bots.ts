@@ -15,6 +15,10 @@
 //   --hide-at N:S        Bot-1's page reports itself hidden right after answering Q N, for S seconds
 //   --dup-tab            open a second tab of Bot-1's profile; check it shows the "another tab" message
 //   --exit-on-end        close every browser and exit 60 s after the show ends (or after the cash-out)
+//
+// Load tests: --shared runs every bot in ONE Chrome, each in its own browser context (separate storage,
+// so a separate wallet), to save the per-browser memory. Wallets then live only as long as the run:
+// close their channels before stopping it. Not for --kill-at / --dup-tab.
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { resolve } from "node:path";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -78,15 +82,27 @@ function logHubPeer(bot: number, data: string) {
   scenario(`Bot-${bot + 1} server says hub sees its node: ${v}`);
 }
 
+const chromeArgs = ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
+let sharedBrowser: Browser | null = null;
+
 async function launchOne(i: number, opts: { join: boolean }) {
-  const browser = await puppeteer.launch({
-    executablePath: CHROME,
-    headless: true,
-    userDataDir: resolve(ROOT, ".local/chrome", `${tag}-${i + offset}`),
-    args: ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"],
-  });
-  const page = (await browser.pages())[0] ?? (await browser.newPage());
+  let browser: Browser;
+  let page: Page;
+  if (flag("shared")) {
+    sharedBrowser ??= await puppeteer.launch({ executablePath: CHROME, headless: true, args: chromeArgs });
+    browser = sharedBrowser;
+    page = await (await browser.createBrowserContext()).newPage();
+  } else {
+    browser = await puppeteer.launch({
+      executablePath: CHROME,
+      headless: true,
+      userDataDir: resolve(ROOT, ".local/chrome", `${tag}-${i + offset}`),
+      args: chromeArgs,
+    });
+    page = (await browser.pages())[0] ?? (await browser.newPage());
+  }
   await page.setUserAgent((await browser.userAgent()) + " ClinkBot");
+  page.setDefaultNavigationTimeout(120_000); // a loaded laptop can take >30 s to load many bots' pages
   page.on("console", (m) => {
     if (m.type() === "error" && !/404|favicon/.test(m.text())) console.log(`  [Bot-${i + 1}] ${m.text().slice(0, 200)}`);
   });
@@ -410,7 +426,7 @@ const endWatch = setInterval(async () => {
 }, 1000);
 
 async function closeAll() {
-  for (const b of browsers) await b?.close().catch(() => b?.process()?.kill("SIGKILL"));
+  for (const b of new Set(browsers)) await b?.close().catch(() => b?.process()?.kill("SIGKILL"));
 }
 if (flag("exit-on-end")) {
   const id = setInterval(async () => {
