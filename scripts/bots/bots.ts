@@ -52,17 +52,17 @@ function savePids() {
 /** Where the page is: the join form, a show card, or an error/busy card. */
 async function where(page: Page) {
   return page.evaluate(() => {
-    if (document.querySelector("form.join")) return "join";
-    if (document.querySelector(".busy-tab")) return "busy";
-    if (document.querySelector(".unsupported")) return "unsupported";
-    const q = document.querySelector(".question .qhead span")?.textContent;
-    if (q) return `question:${q}`;
-    if (document.querySelector(".stepper")) {
-      // Before the server's state arrives the lobby card says "Starting your wallet…" / "Connecting to the show…".
-      if (/…$/.test(document.querySelector(".card h2")?.textContent ?? "")) return "pre";
-      return document.querySelector(".ok-line") ? "lobby-ready" : "lobby";
-    }
-    if (/That's the show/.test(document.body.innerText)) return "ended";
+    // The player app marks its screens with data-bot hooks (stable across restyles).
+    if (document.querySelector('[data-bot="join"]')) return "join";
+    if (document.querySelector('[data-bot="busy"]')) return "busy";
+    if (document.querySelector('[data-bot="unsupported"]')) return "unsupported";
+    const q = document.querySelector('[data-bot="question"]')?.getAttribute("data-q");
+    if (q) return `question:Question ${q}`;
+    if (document.querySelector('[data-bot="lobby"]')) return "lobby-ready";
+    const setup = document.querySelector('[data-bot="setup"]');
+    // Before the server's state arrives the setup screen has no show yet (data-pre).
+    if (setup) return setup.hasAttribute("data-pre") ? "pre" : "lobby";
+    if (document.querySelector('[data-bot="end"]')) return "ended";
     return "loading";
   });
 }
@@ -112,7 +112,7 @@ async function launchOne(i: number, opts: { join: boolean }) {
     for (let k = 0; k < 100; k++) {
       const at = await where(page).catch(() => "loading");
       if (at === "join") {
-        await page.click("form.join button");
+        await page.click('[data-bot="join"] button');
         break;
       }
       if (at !== "loading" && at !== "pre") break;
@@ -152,9 +152,9 @@ setInterval(async () => {
       if (!page || (i === 0 && frozen)) return;
       try {
         const qInfo = await page.evaluate(() => {
-          const head = document.querySelector(".question .qhead span")?.textContent ?? "";
-          const m = head.match(/Question (\d+)/);
-          const buttons = [...document.querySelectorAll<HTMLButtonElement>(".choice")];
+          const head = document.querySelector('[data-bot="question"]')?.getAttribute("data-q") ?? "";
+          const m = head.match(/^(\d+)\//);
+          const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-bot="choice"]')];
           return { q: m ? Number(m[1]) - 1 : -1, n: buttons.length, enabled: buttons.some((b) => !b.disabled) };
         });
         if (qInfo.q < 0 || !qInfo.enabled) return;
@@ -164,11 +164,11 @@ setInterval(async () => {
         await sleep(500 + Math.random() * 3000);
         const right = key?.[qInfo.q];
         const choice = right != null && Math.random() < accuracy ? right : Math.floor(Math.random() * qInfo.n);
-        const btns = await page.$$(".choice");
+        const btns = await page.$$('[data-bot="choice"]');
         await btns[choice]?.click();
         // If the tap didn't register (overlay, re-render), try again on the next tick.
         await sleep(1500);
-        const took = await page.evaluate(() => !!document.querySelector(".choice.mine"));
+        const took = await page.evaluate(() => !!document.querySelector('[data-bot="choice"].mine'));
         if (!took) answered.delete(id);
         else answeredAt.set(id, Date.now());
       } catch {
@@ -185,7 +185,7 @@ setInterval(async () => {
     pages.map(async (page, i) => {
       if (!page) return;
       const st = await page
-        .evaluate(() => [...document.querySelectorAll(".statusline, .bar .pill.warn")].map((e) => e.textContent).join(" | "))
+        .evaluate(() => [...document.querySelectorAll('[data-bot="status"]')].map((e) => e.textContent).join(" | "))
         .catch(() => null);
       if (st == null || st === (lastStatus.get(i) ?? "")) return;
       lastStatus.set(i, st);
@@ -200,7 +200,7 @@ const killAt = opt("kill-at", "");
 const returnAfter = Number(opt("return-after", "0"));
 
 async function payoutLine(page: Page) {
-  return page.evaluate(() => document.querySelector(".result")?.textContent ?? "").catch(() => "");
+  return page.evaluate(() => document.querySelector('[data-bot="result"]')?.getAttribute("data-result") ?? "").catch(() => "");
 }
 
 if (reloadAt) {
@@ -214,11 +214,11 @@ if (reloadAt) {
     done = true;
     clearInterval(id);
     frozen = true;
-    const before = await page.evaluate(() => document.querySelector(".choice.mine span")?.textContent ?? null).catch(() => null);
+    const before = await page.evaluate(() => document.querySelector('[data-bot="choice"].mine .p-choice-t')?.textContent ?? null).catch(() => null);
     const s = Date.now();
     await page.reload();
     const r = await backInShow(page, s, reloadAt === "lobby" ? /^lobby/ : /^(question|ended)/);
-    const after = await page.evaluate(() => document.querySelector(".choice.mine span")?.textContent ?? null).catch(() => null);
+    const after = await page.evaluate(() => document.querySelector('[data-bot="choice"].mine .p-choice-t')?.textContent ?? null).catch(() => null);
     scenario(`reload at ${reloadAt}: back in show after ${r.ms} ms (${r.at}); join form shown: ${r.sawJoin}; answer before ${JSON.stringify(before)} after ${JSON.stringify(after)}`);
     // Lobby: also time until the wallet is ready again.
     if (reloadAt === "lobby") {
@@ -261,7 +261,7 @@ if (killAt) {
     if (!at.startsWith(`question:Question ${n}/`)) return;
     if (!answeredAt.has(`0:${n - 1}`)) return;
     if (when === "reveal") {
-      const revealed = await page.evaluate(() => !!document.querySelector(".choice.right")).catch(() => false);
+      const revealed = await page.evaluate(() => !!document.querySelector('[data-bot="question"][data-revealed]')).catch(() => false);
       if (!revealed) return;
     }
     void kill(when === "reveal" ? "reveal" : "after answering");
@@ -278,7 +278,12 @@ if (killAt) {
       let last = "";
       for (let k = 0; k < 600; k++) {
         const st = await page2
-          .evaluate(() => ({ at: document.querySelector(".question .qhead span")?.textContent ?? "", line: document.querySelector(".result")?.textContent ?? "", ended: /That's the show/.test(document.body.innerText), won: document.querySelector(".won")?.textContent ?? "" }))
+          .evaluate(() => ({
+            at: document.querySelector('[data-bot="question"]')?.getAttribute("data-q") ?? "",
+            line: document.querySelector('[data-bot="result"]')?.getAttribute("data-result") ?? "",
+            ended: !!document.querySelector('[data-bot="end"]'),
+            won: document.querySelector('[data-bot="won"]')?.textContent ?? "",
+          }))
           .catch(() => null);
         if (st) {
           const s2 = st.ended ? `ended: ${st.won}` : `${st.at}: ${st.line}`;
@@ -347,15 +352,15 @@ if (flag("dup-tab")) {
 let cashDone = !flag("cashout") && !flag("wallet-cashout");
 async function pressCashOut(page: Page, where_: string) {
   for (let k = 0; k < 120; k++) {
-    const btn = await page.$("button.big");
-    const label = btn ? await btn.evaluate((b) => (b.disabled ? "disabled" : b.textContent)) : "";
-    if (label === "Cash out") {
+    const btn = await page.$('[data-bot="cashout"]');
+    const enabled = btn ? await btn.evaluate((b) => !(b as HTMLButtonElement).disabled) : false;
+    if (enabled) {
       const s = Date.now();
       await btn!.click();
       scenario(`Bot-1 pressed Cash out on ${where_}`);
       for (let j = 0; j < 150; j++) {
-        const tx = await page.evaluate(() => document.querySelector(".cashed a")?.textContent ?? null).catch(() => null);
-        const err = await page.evaluate(() => document.querySelector(".cashout .err")?.textContent ?? null).catch(() => null);
+        const tx = await page.evaluate(() => document.querySelector('[data-bot="close-tx"]')?.textContent ?? null).catch(() => null);
+        const err = await page.evaluate(() => document.querySelector('[data-bot="cash-err"]')?.textContent ?? null).catch(() => null);
         if (tx) return scenario(`cash-out on ${where_}: close tx ${tx} shown after ${Date.now() - s} ms`);
         if (err) return scenario(`cash-out on ${where_} failed: ${err}`);
         await sleep(1000);
@@ -374,23 +379,23 @@ const endWatch = setInterval(async () => {
     if ((await where(page)) !== "ended") return;
     ended = true;
     clearInterval(endWatch);
-    const summary = await page.evaluate(() => [...document.querySelectorAll(".card.center p")].map((p) => p.textContent).join(" | "));
+    const summary = await page.evaluate(() => document.querySelector('[data-bot="end"]')?.textContent ?? "");
     scenario(`Bot-1 end screen: ${summary.slice(0, 400)}`);
     if (flag("cashout")) await pressCashOut(page, "the end screen");
     if (flag("wallet-cashout")) {
       const s = Date.now();
       await page.goto(`${APP}/wallet`);
       for (let k = 0; k < 600; k++) {
-        const ok = await page.evaluate(() => !!document.querySelector(".kv")).catch(() => false);
+        const ok = await page.evaluate(() => !!document.querySelector('[data-bot="wallet"]')).catch(() => false);
         if (ok) break;
         await sleep(100);
       }
       await sleep(5000); // let the channel read and the hub link settle
-      const kv = await page.evaluate(() => document.querySelector(".kv")?.textContent ?? "");
+      const kv = await page.evaluate(() => document.querySelector('[data-bot="wallet"]')?.textContent ?? "");
       scenario(`/wallet up after ${Date.now() - s} ms: ${kv.replace(/copy|explorer/g, "").slice(0, 300)}`);
       await pressCashOut(page, "/wallet");
       await sleep(20_000);
-      const kv2 = await page.evaluate(() => document.querySelector(".kv")?.textContent ?? "");
+      const kv2 = await page.evaluate(() => document.querySelector('[data-bot="wallet"]')?.textContent ?? "");
       scenario(`/wallet after cash-out: ${kv2.replace(/copy|explorer/g, "").slice(0, 300)}`);
     }
     cashDone = true;

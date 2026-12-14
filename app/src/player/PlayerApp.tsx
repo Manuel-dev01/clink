@@ -7,7 +7,9 @@ import { useServerClock } from "../lib/clock";
 import { PoolBadge } from "../lib/PoolBadge";
 import { CashOut } from "./CashOut";
 import { envProblem, IOS_NOTE, isIOS, lsGet, lsSet } from "./env";
-import { BusyTab, HubLine, Shell, Unsupported } from "./ui";
+import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
+import { ArrowIcon, Avatar, CheckIcon, CrossIcon, LockIcon, RetryIcon, Shape, WarnIcon } from "../lib/brand";
+import { payoutFx, unlockFx } from "../lib/fx";
 import { useWalletLock, useWalletNode } from "./useWallet";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
@@ -133,7 +135,7 @@ export function PlayerApp({ showId }: { showId: string }) {
         // Replays (sent again on every hello) update the screen but don't celebrate twice.
         if (po.status === "success" && !po.replay) {
           setFlash(po);
-          buzz([60, 40, 120]);
+          payoutFx();
           refreshChannel();
           setTimeout(() => setFlash(null), 3500);
         }
@@ -216,58 +218,92 @@ export function PlayerApp({ showId }: { showId: string }) {
   if (problem) return <Unsupported problem={problem} />;
   if (lock === "busy") return <BusyTab />;
 
-  if (fatal)
-    return (
-      <Shell>
-        <div className="card center">
-          <h2>Can't join this show</h2>
-          <p className="err">{fatal[0].toUpperCase() + fatal.slice(1)}.</p>
-          <p className="fine">
-            <a href="/wallet">Your wallet and cash-out →</a>
-          </p>
-        </div>
-      </Shell>
-    );
+  if (fatal) return <Fatal error={fatal} showId={showId} maxPlayers={preview?.show.maxPlayers} title={preview?.show.title} />;
 
-  if (!joined)
+  if (!joined) {
+    const ps = preview?.show;
+    const lateQ = ps && (ps.phase === "question" || ps.phase === "locked" || ps.phase === "reveal") ? ps.currentQ : null;
     return (
       <Shell>
         <form
-          className="card join"
+          className="p-join"
+          data-bot="join"
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim()) return;
+            unlockFx();
             lsSet("gbam-name", name.trim());
             lsSet(joinedKey(showId), String(Date.now()));
             setJoined(true);
           }}
         >
-          <h1 className="logo">Clink!</h1>
-          <p className="lede">Live quiz. Every right answer is paid to your phone about a second later.</p>
-          {preview?.show.phase === "lobby" && <PoolBadge escrow={preview.show.escrow} />}
-          {isIOS() && <p className="warn-t">{IOS_NOTE}</p>}
-          <label>
-            Display name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="e.g. Ada" autoFocus />
-          </label>
-          <button className="big" disabled={!name.trim()}>Join show</button>
-          <p className="fine">Testnet show: prizes are testnet CKB with no money value. Nothing to install, no sign-up. Your wallet lives in this browser.</p>
-          <p className="fine">
-            <a href="/wallet">Your wallet and cash-out →</a>
-          </p>
+          <div className="p-hero">
+            {lateQ != null ? (
+              <span className="c-chip light p-live">
+                <span className="p-live-dot" aria-hidden /> Live now
+              </span>
+            ) : (
+              <div className="p-hero-kicker">You're invited to</div>
+            )}
+            <h1 className="serif p-hero-title">{ps?.title ?? "A Clink! show"}</h1>
+            {ps && (
+              <div className="p-chips">
+                {ps.phase === "lobby" && <PoolBadge escrow={ps.escrow} />}
+                <span className="c-chip">
+                  {ps.total} questions · {ckb(ps.prize)} CKB each
+                </span>
+              </div>
+            )}
+            {ps && ps.players > 0 && (
+              <div className="p-in">
+                <CoinPile n={Math.min(ps.players, 3)} size={28} overlap />
+                <span>
+                  {ps.players} {ps.players === 1 ? "player is" : "players are"} in
+                </span>
+              </div>
+            )}
+            {lateQ != null && ps && (
+              <p className="p-hero-note">
+                Question {lateQ + 1} of {ps.total} is on now. Join and you're in from the next question you can answer.
+              </p>
+            )}
+          </div>
+          {isIOS() && <p className="p-status warn">{IOS_NOTE}</p>}
+          <div className="p-join-form">
+            <label className="p-label" htmlFor="p-name">
+              Your name
+            </label>
+            <div className="p-name-row">
+              <Avatar name={name || "?"} size={44} />
+              <input id="p-name" className="p-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="e.g. Ada" autoFocus autoComplete="nickname" />
+            </div>
+            <button className="c-btn" disabled={!name.trim()}>
+              Join the show <ArrowIcon />
+            </button>
+            <p className="p-fine">No sign-up, no app. We make a wallet for you in this browser. Prizes are test CKB: no cash value, and every one really moves.</p>
+            <a className="p-fine-link" href="/wallet">
+              Your wallet and cash-out →
+            </a>
+          </div>
         </form>
       </Shell>
     );
+  }
 
   if (w.boot === "error")
     return (
       <Shell>
-        <div className="card center">
-          <h2>Your wallet couldn't start</h2>
-          <p className="err">{w.bootError}</p>
-          <p className="fine">Clink! needs a recent Chrome, Edge or Firefox. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
-          <button onClick={() => location.reload()}>Try again</button>
-        </div>
+        <Notice
+          title="Your wallet couldn't start"
+          actions={
+            <button className="c-btn" onClick={() => location.reload()}>
+              <RetryIcon /> Try again
+            </button>
+          }
+        >
+          <p className="p-error-detail">{w.bootError}</p>
+          <p className="p-body">Clink! needs a recent Chrome, Edge or Firefox. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
+        </Notice>
       </Shell>
     );
 
@@ -276,95 +312,122 @@ export function PlayerApp({ showId }: { showId: string }) {
   const reveal = state?.reveal;
   const ready = stage.stage === "ready";
   const live_ = show && show.phase !== "ended";
+  const me = lsGet("gbam-name") || name;
 
   return (
-    <Shell connected={connected} balance={ready && channel ? channel.local : undefined}>
-      {flash && (
-        <div className="flash" onClick={() => setFlash(null)}>
-          <div className="flash-amt">+{ckb(flash.amount)} CKB</div>
-          <div className="flash-word">Clink!</div>
-          {flash.latencyMs != null && <div className="flash-sub">paid {ms(flash.latencyMs)} after the reveal</div>}
-        </div>
+    <Shell connected={connected} balance={ready && channel ? channel.local : undefined} home={!live_}>
+      {notice && (
+        <button className="p-toast" onClick={() => setNotice("")}>
+          {notice}
+        </button>
       )}
-
-      {notice && <div className="notice" onClick={() => setNotice("")}>{notice}</div>}
       {w.boot === "up" && live_ && <HubLine hubLink={w.hubLink} hubOk={show?.hubOk} />}
 
       {(!show || show.phase === "lobby") && (
-        <div className="card">
-          <h2>{show?.title ?? (w.boot === "up" ? "Connecting to the show…" : "Starting your wallet…")}</h2>
-          {show && (
-            <p className="lede">
-              {ckb(show.prize)} CKB for every right answer · {show.total} questions · {show.players} in the lobby
-            </p>
-          )}
-          {show && <PoolBadge escrow={show.escrow} />}
-          <Stepper boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
-          {ready && <p className="ok-line">You're ready. The host will start soon: keep this tab open.</p>}
-          <Explainer />
-          {show && (
-            <p className="fine mono" title="sha256 of the questions, answers and a secret salt; revealed after the show">
-              Answer key locked: {short(show.commitment, 8)}
-            </p>
-          )}
-        </div>
+        <Lobby show={show} me={me} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
       )}
 
       {show && q && (show.phase === "question" || show.phase === "locked" || show.phase === "reveal") && (
-        <div className="card question">
-          <div className="qhead">
-            <span>
-              Question {q.q + 1}/{show.total}
+        <section className={`p-q phase-${show.phase}`} aria-live="polite" data-bot="question" data-q={`${q.q + 1}/${show.total}`} data-revealed={reveal?.q === q.q ? "" : undefined}>
+          <div className="p-qhead">
+            <span className="p-qnum">
+              Q{q.q + 1} of {show.total}
             </span>
-            {show.phase === "question" && show.deadline && <Countdown deadline={show.deadline} now={clock} />}
-            {show.phase === "locked" && <span className="pill">Locked</span>}
+            <span className="c-chip p-prize">
+              <span className="c-coin" aria-hidden />
+              {ckb(show.prize)} CKB
+            </span>
           </div>
-          <h2 className="qtext">{q.text}</h2>
-          <div className={`choices n${q.choices.length}`}>
-            {q.choices.map((c, i) => {
-              const mine = answers[q.q] === i || pending === i;
-              const isAns = reveal?.q === q.q && reveal.answer === i;
-              const cls = ["choice", `c${i}`, mine ? "mine" : "", reveal ? (isAns ? "right" : mine ? "wrong" : "dim") : "", answers[q.q] != null && !mine && !reveal ? "dim" : ""].join(" ");
-              return (
-                <button key={i} className={cls} disabled={show.phase !== "question" || answers[q.q] != null || pending != null || w.boot !== "up"} onClick={() => choose(q.q, i)}>
-                  <span>{c}</span>
-                  {reveal && <small>{reveal.counts[i]}</small>}
-                </button>
-              );
-            })}
-          </div>
-          <ResultLine known={answersKnown} q={q.q} answers={answers} pending={pending} reveal={reveal ?? null} payout={payouts[q.q]} ready={ready} phase={show.phase} />
+          {!(reveal?.q === q.q) && (
+            <div className="p-timer-row">
+              <Countdown deadline={show.phase === "question" ? show.deadline : null} secs={show.questionSecs} now={clock} />
+              <span className="p-answered">
+                {show.answered} of {show.players} answered
+              </span>
+            </div>
+          )}
+          <h1 className={`serif p-qtext${answers[q.q] != null && !reveal ? " dim" : ""}`}>{q.text}</h1>
+
+          {reveal?.q === q.q ? (
+            <Reveal q={q} reveal={reveal} mine={answers[q.q]} known={answersKnown} payout={payouts[q.q]} ready={ready} celebrate={flash?.q === q.q ? flash.payoutId : null} showId={showId} remaining={show.total - q.q - 1} prize={show.prize} />
+          ) : (
+            <div className="p-choices">
+              {q.choices.map((c, i) => {
+                const mine = answers[q.q] === i || pending === i;
+                const answered = answers[q.q] != null || pending != null;
+                return (
+                  <button
+                    key={i}
+                    className={`p-choice${mine ? " mine" : answered ? " off" : ""}`}
+                    data-bot="choice"
+                    disabled={show.phase !== "question" || answered || w.boot !== "up"}
+                    onClick={() => {
+                      unlockFx();
+                      choose(q.q, i);
+                    }}
+                    aria-pressed={mine}
+                  >
+                    <span className="p-shape">
+                      <Shape i={i} size={mine ? 16 : 14} />
+                    </span>
+                    <span className="p-choice-t">{c}</span>
+                    {mine && (
+                      <span className="p-locked">
+                        <LockIcon size={14} /> {pending === i ? "Locking…" : "Locked in"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {reveal?.q !== q.q && <PreRevealLine known={answersKnown} mine={answers[q.q]} pending={pending} phase={show.phase} />}
+
           {stage.stage === "failed" ? (
-            <p className="fine err">
+            <div className="p-status warn">
               Couldn't open your prize channel{stage.detail ? `: ${stage.detail}` : ""}. Your right answers are still recorded.{" "}
-              <button className="link" onClick={retryOnboarding}>
+              <button className="c-link" onClick={retryOnboarding}>
                 Retry
               </button>
-            </p>
+            </div>
           ) : (
-            !ready && <p className="fine">Your prize channel is still opening ({stageLabel(stage.stage)}). Play on: anything you win is paid as soon as it's ready.</p>
+            !ready && (
+              <div className="p-status">
+                <span className="p-dot" aria-hidden /> Prize channel {stageLabel(stage.stage)}. Play on: anything you win is paid as soon as it's ready.
+              </div>
+            )
           )}
-        </div>
+        </section>
       )}
 
       {show && show.phase === "ended" && (
-        <div className="card center">
-          <h2>That's the show!</h2>
-          <p className="won">
-            You won <b>{ckb(won)} CKB</b>
-            <span className="fine"> ({correct} right)</span>
-          </p>
-          {owed.length > 0 && (
-            <p className="right-t">
-              {ckb(owed.reduce((s, p) => s + p.amount, 0))} CKB more is still being paid ({owed.length} prize{owed.length > 1 ? "s" : ""}). Keep this tab open.
-            </p>
+        <EndOfShow
+          me={me}
+          won={won}
+          correct={correct}
+          total={show.total}
+          fastest={paid.reduce<number | null>((m, p) => (p.latencyMs == null ? m : m == null ? p.latencyMs : Math.min(m, p.latencyMs)), null)}
+          owed={owed}
+          troubled={troubled}
+          showId={showId}
+        >
+          {channel && channel.state === "ChannelReady" && (
+            <div className="c-card c-rows p-ledger">
+              <div>
+                <span>Winnings this show</span>
+                <b>{ckb(won)} CKB</b>
+              </div>
+              <div>
+                <span>In your prize channel</span>
+                <b>{ckb(channel.local)} CKB</b>
+              </div>
+              <div className="mute">
+                <span>Plus your channel reserve</span>
+                <b>100 CKB</b>
+              </div>
+            </div>
           )}
-          {troubled.length > 0 && (
-            <p className="err">
-              {troubled.length} prize{troubled.length > 1 ? "s" : ""} ({ckb(troubled.reduce((s, p) => s + p.amount, 0))} CKB) could not be paid: {troubled.map((p) => `Q${p.q + 1} ${p.status}${p.reason ? ` (${p.reason})` : ""}`).join("; ")}. Listed on the proof page.
-            </p>
-          )}
-          {channel && channel.state === "ChannelReady" && <p className="fine">In your prize channel: {ckb(channel.local)} CKB, plus your 100 CKB welcome reserve.</p>}
           <CashOut
             wallet={wallet}
             channel={channel}
@@ -373,11 +436,8 @@ export function PlayerApp({ showId }: { showId: string }) {
             offerKeep
             onStarted={(channelId) => live.current?.send({ t: "cashout_started", channelId })}
           />
-          {wallet && <p className="fine mono">Your address: {short(wallet.node.address, 10)}</p>}
-          <p className="fine">
-            <a href={`/proof/${showId}`}>Check this show's proof page →</a> · <a href="/wallet">Your wallet →</a>
-          </p>
-        </div>
+          {wallet && <p className="p-fine mono">Your address: {short(wallet.node.address, 10)}</p>}
+        </EndOfShow>
       )}
     </Shell>
   );
@@ -387,102 +447,428 @@ function stageLabel(s: Stage) {
   return { new: "starting", grant_queued: "funding queued", granting: "funding your wallet", open_queued: "waiting to open", opening: "opening", ready: "ready", failed: "failed" }[s];
 }
 
+/** Can't (re)join: ended, full, or unknown show. */
+function Fatal({ error, showId, maxPlayers, title }: { error: string; showId: string; maxPlayers?: number; title?: string }) {
+  const wallet = (
+    <a className="c-btn ghost" href="/wallet">
+      Open my wallet
+    </a>
+  );
+  if (/ended/.test(error))
+    return (
+      <Shell>
+        <Notice
+          title="This show has wrapped."
+          actions={
+            <>
+              <a className="c-btn" href={`/proof/${showId}`}>
+                See results and receipts
+              </a>
+              {wallet}
+            </>
+          }
+        >
+          <p className="p-body">{title ? `${title} has ended.` : "This show has ended."} Every payout is listed on its proof page.</p>
+        </Notice>
+      </Shell>
+    );
+  if (/full/.test(error))
+    return (
+      <Shell>
+        <Notice title={maxPlayers ? `Full house. All ${maxPlayers} seats are taken.` : "Full house. Every seat is taken."} actions={wallet}>
+          <p className="p-body">The prize pool covers a fixed number of players, so we can't squeeze you in. You can still follow along on the big screen.</p>
+        </Notice>
+      </Shell>
+    );
+  return (
+    <Shell>
+      <Notice title="Can't join this show" actions={wallet}>
+        <p className="p-body">{error[0].toUpperCase() + error.slice(1)}. Check the link or scan the QR code again.</p>
+      </Notice>
+    </Shell>
+  );
+}
+
+/** A pile of player coins (anonymous: the public state only has a count). */
+function CoinPile({ n, size = 40, overlap = false, me }: { n: number; size?: number; overlap?: boolean; me?: string }) {
+  const coins = Array.from({ length: n }, (_, i) => i);
+  return (
+    <div className={`p-pile${overlap ? " overlap" : ""}`} aria-hidden>
+      {coins.map((i) => (
+        <span key={i} className="p-pcoin" style={{ width: size, height: size, background: `var(--coin-${(i * 3 + 1) % 5})`, animationDelay: `${Math.min(i, 30) * 25}ms` }} />
+      ))}
+      {me && <Avatar name={me} size={Math.round(size * 1.3)} me />}
+    </div>
+  );
+}
+
+function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boolean; boot: string; stage: { stage: Stage; detail: string | null; grantTx: string | null }; cfg: AppConfig | null; onRetry: () => void }) {
+  const { show, ready } = p;
+  const [why, setWhy] = useState(false);
+  if (!ready)
+    return (
+      <section className="p-setup" data-bot="setup" data-pre={show ? undefined : ""}>
+        <div className="p-setup-head">
+          <Avatar name={p.me} size={64} />
+          <div>
+            <h1 className="serif p-h2">Getting you ready, {p.me}</h1>
+            <p className="p-sub">First time only. About a minute.</p>
+          </div>
+        </div>
+        {show && (
+          <div className="p-chips pad">
+            <PoolBadge escrow={show.escrow} />
+            <span className="c-chip">
+              {show.title} · {show.total} questions · {ckb(show.prize)} CKB each
+            </span>
+          </div>
+        )}
+        <Stepper boot={p.boot} stage={p.stage} cfg={p.cfg} onRetry={p.onRetry} />
+        <button className="c-link p-why" onClick={() => setWhy(true)}>
+          Why does this take a minute?
+        </button>
+        <div className="p-actions">
+          <p className="p-body soft">{show ? "Stay on this page: it becomes the lobby. Anything you win is paid the moment this finishes." : "Connecting to the show…"}</p>
+        </div>
+        {why && <WhySheet onClose={() => setWhy(false)} />}
+      </section>
+    );
+  return (
+    <section className="p-lobby" data-bot="lobby">
+      <div className="p-lobby-head">
+        <span className="p-lobby-title">{show?.title}</span>
+        <span className="c-chip ok">✓ Ready</span>
+      </div>
+      <div className="p-lobby-big">
+        <div className="p-sub">Waiting for the host to start</div>
+        <h1 className="serif p-lobby-name">{show?.title}</h1>
+      </div>
+      {show && (
+        <div className="p-chips pad">
+          <PoolBadge escrow={show.escrow} />
+          <span className="c-chip">
+            {show.total} questions · {ckb(show.prize)} CKB each
+          </span>
+        </div>
+      )}
+      <div className="p-lobby-room">
+        <CoinPile n={Math.max(0, Math.min((show?.players ?? 1) - 1, 39))} me={p.me} />
+      </div>
+      <div className="p-lobby-foot">
+        <div className="p-count">{show?.players ?? 0} in the room</div>
+        <div className="p-sub">Keep this tab open and in front. Your screen stays awake.</div>
+        {show && (
+          <div className="p-fine mono" title="sha256 of the questions, answers and a secret salt; revealed after the show">
+            Answer key locked: {short(show.commitment, 8)}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function WhySheet({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="p-scrim" onClick={onClose}>
+      <div className="p-sheet" role="dialog" aria-modal="true" aria-labelledby="why-t" onClick={(e) => e.stopPropagation()}>
+        <span className="p-grab" aria-hidden />
+        <h2 id="why-t" className="serif">
+          Why does this take a minute?
+        </h2>
+        <ol className="p-why-list">
+          <li>Your wallet is a real Fiber node running in this tab. The first time, the show sends it a small grant and opens a private prize channel to it. Both are written to the blockchain, which takes about a minute.</li>
+          <li>After that, every prize travels inside the channel: no block to wait for, so it arrives in about a second.</li>
+          <li>Next show, you're ready in seconds.</li>
+        </ol>
+        <button ref={ref} className="c-btn dark" onClick={onClose}>
+          Got it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Stepper({ boot, stage, cfg, onRetry }: { boot: string; stage: { stage: Stage; detail: string | null; grantTx: string | null }; cfg: AppConfig | null; onRetry: () => void }) {
   const s = stage.stage;
   const order: Stage[] = ["new", "grant_queued", "granting", "open_queued", "opening", "ready"];
   const at = order.indexOf(s);
+  const failed = s === "failed";
   const steps = [
     { label: "Starting your wallet", done: boot === "up", active: boot === "booting" || boot === "idle" },
     {
-      label: "Wallet funded",
-      sub: cfg ? `a ${ckb(cfg.grant)} CKB welcome grant, yours to keep` : undefined,
-      done: at >= 3 || s === "ready",
+      label: "Welcome grant received",
+      sub: cfg ? `${ckb(cfg.grant)} CKB, yours to keep` : undefined,
+      done: at >= 3 || s === "ready" || (failed && !!stage.grantTx),
       active: s === "grant_queued" || s === "granting",
       link: stage.grantTx,
     },
-    { label: "Opening your prize channel", sub: s === "opening" || s === "open_queued" ? stage.detail ?? undefined : undefined, done: s === "ready", active: s === "open_queued" || s === "opening" },
-    { label: "Ready", done: s === "ready", active: false },
+    {
+      label: "Opening your prize channel",
+      sub: s === "opening" || s === "open_queued" ? stage.detail ?? undefined : undefined,
+      done: s === "ready",
+      active: s === "open_queued" || s === "opening",
+      failed,
+    },
+    { label: "Ready to win", done: s === "ready", active: false },
   ];
   return (
-    <ol className="stepper">
+    <ol className="c-card p-steps">
       {steps.map((st, i) => (
-        <li key={i} className={st.done ? "done" : st.active ? "active" : ""}>
-          <span className="dot">{st.done ? "✓" : i + 1}</span>
-          <span>
-            {st.label}
-            {st.sub && <small>{st.sub}</small>}
-            {st.link && (
-              <small>
-                <a href={txUrl(st.link)} target="_blank" rel="noreferrer">
-                  grant tx {short(st.link, 4)}
-                </a>
-              </small>
+        <li key={i} className={st.failed ? "failed" : st.done ? "done" : st.active ? "active" : ""}>
+          <span className="p-step-dot">{st.failed ? <CrossIcon size={12} colour="var(--bad-soft)" /> : st.done ? <CheckIcon size={16} /> : i + 1}</span>
+          <span className="p-step-t">
+            <span className="p-step-l">{st.failed ? "Your prize channel didn't open" : st.label}</span>
+            {st.failed ? (
+              <span className="p-step-s">
+                {stage.detail ? `${stage.detail}. ` : ""}You can still play: anything you win is held and paid once it opens.
+              </span>
+            ) : (
+              st.sub && <span className="p-step-s">{st.sub}</span>
             )}
+            {st.link && !st.failed && (
+              <a className="p-step-s" href={txUrl(st.link)} target="_blank" rel="noreferrer">
+                grant tx {short(st.link, 4)}
+              </a>
+            )}
+            {st.active && <span className="p-step-bar" aria-hidden />}
           </span>
         </li>
       ))}
-      {s === "failed" && (
-        <li className="failed">
-          <span className="dot">!</span>
-          <span>
-            Couldn't open your prize channel{stage.detail ? `: ${stage.detail}` : ""}. Keep this tab open and{" "}
-            <button className="link" onClick={onRetry}>
-              retry
-            </button>
-            .
-          </span>
+      {failed && (
+        <li className="p-step-retry">
+          <button className="c-btn" onClick={onRetry}>
+            <RetryIcon /> Retry
+          </button>
         </li>
       )}
     </ol>
   );
 }
 
-function Explainer() {
+function PreRevealLine(p: { known: boolean; mine: number | undefined; pending: number | null; phase: string }) {
+  let t: string;
+  if (!p.known) t = "…";
+  else if (p.pending != null) t = "Locking in…";
+  else if (p.mine != null) t = "Locked in. Wait for the reveal…";
+  else t = p.phase === "question" ? "Tap your answer. One tap locks it." : "Time's up";
   return (
-    <details className="explainer">
-      <summary>Why does my wallet take a minute?</summary>
-      <p>
-        Your wallet is a real Fiber node running in this tab. The first time you join, the host sends it a small on-chain grant and
-        then opens a payment channel to it. Both steps wait for CKB blocks, so they take a minute or two.
-      </p>
-      <p>After that, every prize moves inside the channel: no block to wait for, so it arrives in about a second. Next show, you're ready in seconds.</p>
-    </details>
+    <p className="p-result" data-bot="result" data-result={t}>
+      {t}
+    </p>
   );
 }
 
-function ResultLine(p: { known: boolean; q: number; answers: Record<number, number>; pending: number | null; reveal: StateMsg["reveal"]; payout?: PayoutMsg; ready: boolean; phase: string }) {
-  const mine = p.answers[p.q];
-  if (!p.known) return <p className="result">…</p>;
-  if (p.pending != null) return <p className="result">Locking in…</p>;
-  if (p.reveal?.q !== p.q) return <p className="result">{mine != null ? "Locked in. Wait for the reveal…" : p.phase === "question" ? "Tap your answer" : "Time's up"}</p>;
-  if (mine == null) return <p className="result">No answer this time.</p>;
-  if (mine !== p.reveal.answer) return <p className="result wrong-t">Not this one.</p>;
-  const po = p.payout;
-  if (!po) return <p className="result right-t">Right! Paying…</p>;
-  if (po.status === "success") return <p className="result right-t">+{ckb(po.amount)} CKB · Clink! {po.latencyMs != null && <small>({ms(po.latencyMs)})</small>}</p>;
-  if (po.status === "abandoned") return <p className="result err">Right, but the payment failed: {po.reason}. It's on the proof page.</p>;
-  if (po.status === "unknown") return <p className="result err">Right, but the payment's outcome is unknown ({po.reason}). It's on the proof page.</p>;
-  if (po.status === "waiting")
+/** After the reveal: the Clink! moment, or the honest state of the payout, or "not this one". */
+function Reveal(p: {
+  q: NonNullable<StateMsg["question"]>;
+  reveal: NonNullable<StateMsg["reveal"]>;
+  mine: number | undefined;
+  known: boolean;
+  payout?: PayoutMsg;
+  ready: boolean;
+  celebrate: number | null;
+  showId: string;
+  remaining: number;
+  prize: number;
+}) {
+  const { q, reveal, mine, payout: po } = p;
+  const total = reveal.counts.reduce((s, n) => s + n, 0) || 1;
+  const right = q.choices[reveal.answer];
+  const others = Math.max(0, reveal.counts[reveal.answer] - 1);
+  const dist = (
+    <ul className="p-dist" aria-label="How the room answered">
+      {q.choices.map((c, i) => {
+        const share = reveal.counts[i] / total;
+        return (
+          <li key={i} className={i === reveal.answer ? "right" : ""}>
+            <Shape i={i} size={12} />
+            <span className="p-dist-l">
+              {c}
+              {i === reveal.answer ? " ✓" : ""}
+            </span>
+            <span className="p-dist-bar">
+              <span style={{ width: `${Math.max(2, share * 100)}%` }} />
+            </span>
+            <span className="p-dist-n">{Math.round(share * 100)}%</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const next = p.remaining > 0 ? `${p.remaining} question${p.remaining > 1 ? "s" : ""} left, ${ckb(p.prize * p.remaining)} CKB still up for grabs.` : "That was the last question.";
+
+  if (!p.known) return <p className="p-result">…</p>;
+  if (mine == null)
     return (
-      <p className="result right-t">
-        {po.attempts > 0
-          ? "Right! The first payment try failed; it's retried as soon as your wallet is reachable."
-          : p.ready
-            ? "Right! Paid as soon as your wallet is reachable (keep this tab open and in front)."
-            : "Right! Paid as soon as your channel is ready."}
-      </p>
+      <div className="p-out" data-bot="result" data-result="No answer this time.">
+        <p className="p-body">
+          No answer this time. It's <b className="gold">{right}</b>.
+        </p>
+        {dist}
+        <p className="p-body soft">{next}</p>
+      </div>
     );
-  if (po.status === "inflight" && po.reason)
-    return <p className="result right-t">Right! The payment is still in flight ({po.reason}). It's on the proof page.</p>;
-  return <p className="result right-t">Right! Paying… {po.attempts > 1 && <small>(try {po.attempts})</small>}</p>;
+  if (mine !== reveal.answer)
+    return (
+      <div className="p-out" data-bot="result" data-result="Not this one.">
+        <div className="p-wrong">
+          <span className="p-x" aria-hidden>
+            <CrossIcon size={22} colour="var(--mute)" />
+          </span>
+          <h2 className="serif">Not this one.</h2>
+          <p className="p-body soft">
+            You picked {q.choices[mine]}. It's <b className="gold">{right}</b>.
+          </p>
+        </div>
+        {dist}
+        <p className="p-body">{next} Next one's yours.</p>
+      </div>
+    );
+
+  // Right answer. Only a confirmed payment gets the coin, the ring and the sound.
+  if (po?.status === "success")
+    return (
+      <div className="p-out" data-bot="result" data-result={`+${ckb(po.amount)} CKB · Clink!${po.latencyMs != null ? ` (${ms(po.latencyMs)})` : ""}`}>
+        <Moment key={p.celebrate ?? "still"} amount={po.amount} latencyMs={po.latencyMs} animate={p.celebrate != null} />
+        <div className="c-card p-with">
+          <CoinPile n={Math.min(others, 3)} size={30} overlap />
+          <span>
+            <b>{others > 0 ? `You and ${others} other${others > 1 ? "s" : ""}` : "You"}</b> got {right}.
+          </span>
+        </div>
+        {dist}
+        <a className="c-btn ghost sm p-receipt" href={`/proof/${p.showId}`}>
+          Receipt
+        </a>
+      </div>
+    );
+
+  let line: string;
+  let kind: "sending" | "held" | "failed" = "sending";
+  if (!po) line = "Paying…";
+  else if (po.status === "abandoned") {
+    kind = "failed";
+    line = `The payment failed${po.reason ? ` (${po.reason})` : ""}. You still earned it: it's listed on the proof page.`;
+  } else if (po.status === "unknown") {
+    kind = "failed";
+    line = `The payment's outcome is unknown${po.reason ? ` (${po.reason})` : ""}. It's listed on the proof page.`;
+  } else if (po.status === "waiting") {
+    kind = "held";
+    line =
+      po.attempts > 0
+        ? "The first try failed. It's retried as soon as your wallet is reachable."
+        : p.ready
+          ? "Paid as soon as your wallet is reachable: keep this tab open and in front."
+          : "It'll be paid the moment your prize channel opens.";
+  } else if (po.status === "inflight" && po.reason) line = `Still in flight (${po.reason}). It's listed on the proof page.`;
+  else line = po.attempts > 1 ? `Sending… (try ${po.attempts})` : "Sending…";
+
+  return (
+    <div className="p-out" data-bot="result" data-result={`Right! ${line}`}>
+      <div className="p-right">✓ Right answer: {right}</div>
+      <div className={`p-pend ${kind}`}>
+        <span className="p-pend-icon" aria-hidden>
+          {kind === "failed" ? <WarnIcon size={26} /> : kind === "held" ? <span className="p-ring-o" /> : <span className="p-clock" />}
+        </span>
+        <div>
+          <div className="p-pend-amt">{ckb(po?.amount ?? p.prize)} CKB</div>
+          <div className="p-pend-st">{kind === "failed" ? "Didn't go through" : kind === "held" ? "Held for you" : "Sending"}</div>
+        </div>
+      </div>
+      <p className="p-body soft">{line}</p>
+      <p className="p-fine">It's not in your total until it lands.</p>
+    </div>
+  );
 }
 
-function Countdown({ deadline, now }: { deadline: number; now: () => number }) {
+/** The Clink! moment: coin drops, rings expand, "Clink!" stamps, amount and measured speed fade up. */
+function Moment({ amount, latencyMs, animate }: { amount: number; latencyMs: number | null; animate: boolean }) {
+  return (
+    <div className={`p-moment${animate ? " c-anim go" : ""}`} role="status" aria-label={`Paid ${ckb(amount)} CKB${latencyMs != null ? ` in ${ms(latencyMs)}` : ""}`}>
+      <span className="p-mring r1" aria-hidden />
+      <span className="p-mring r2" aria-hidden />
+      <div className="p-mstamp serif" aria-hidden>
+        Clink!
+      </div>
+      <div className="p-mcoin" aria-hidden>
+        <svg viewBox="0 0 24 44">
+          <rect x="6" y="2" width="12" height="27" rx="6" fill="#8A5A00" opacity="0.85" />
+          <circle cx="12" cy="37" r="5.5" fill="#8A5A00" opacity="0.85" />
+        </svg>
+      </div>
+      <div className="p-mamt">
+        <span className="serif">+{ckb(amount)} CKB</span>
+        {latencyMs != null && <span className="c-chip light">{ms(latencyMs)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function EndOfShow(p: {
+  me: string;
+  won: number;
+  correct: number;
+  total: number;
+  fastest: number | null;
+  owed: PayoutMsg[];
+  troubled: PayoutMsg[];
+  showId: string;
+  children: React.ReactNode;
+}) {
+  const owedAmt = p.owed.reduce((s, x) => s + x.amount, 0);
+  const badAmt = p.troubled.reduce((s, x) => s + x.amount, 0);
+  return (
+    <section className="p-end" data-bot="end">
+      <div className="p-sub">That's the show, {p.me}. You won</div>
+      <div className="serif p-end-amt" data-bot="won">{ckb(p.won)} CKB</div>
+      <div className="p-end-meta">
+        {p.correct} of {p.total} right{p.fastest != null ? ` · fastest payout ${ms(p.fastest)}` : ""}
+      </div>
+      {p.owed.length > 0 && (
+        <div className="p-status">
+          <span className="p-dot" aria-hidden /> {ckb(owedAmt)} CKB more is still being paid ({p.owed.length} prize{p.owed.length > 1 ? "s" : ""}). Keep this tab open.
+        </div>
+      )}
+      {p.troubled.length > 0 && (
+        <div className="c-card c-rows p-ledger">
+          <div className="bad">
+            <span>
+              Not paid ({p.troubled.map((x) => `Q${x.q + 1} ${x.status}${x.reason ? `: ${x.reason}` : ""}`).join("; ")})
+            </span>
+            <b>{ckb(badAmt)} CKB</b>
+          </div>
+        </div>
+      )}
+      {p.children}
+      <p className="p-fine">Test CKB. No cash value, but every coin really moved.</p>
+      <div className="p-links">
+        <a href={`/proof/${p.showId}`}>See the receipts</a>
+        <a href="/wallet">Your wallet</a>
+      </div>
+    </section>
+  );
+}
+
+function Countdown({ deadline, secs, now }: { deadline: number | null; secs: number; now: () => number }) {
   const [, force] = useState(0);
   useEffect(() => {
+    if (deadline == null) return;
     const id = setInterval(() => force((x) => x + 1), 200);
     return () => clearInterval(id);
-  }, []);
-  const left = Math.max(0, Math.ceil((deadline - now()) / 1000));
-  return <span className={`count ${left <= 3 ? "hot" : ""}`}>{left}</span>;
+  }, [deadline]);
+  const left = deadline == null ? 0 : Math.max(0, Math.ceil((deadline - now()) / 1000));
+  const frac = deadline == null || !secs ? 0 : Math.min(1, Math.max(0, (deadline - now()) / (secs * 1000)));
+  const hot = deadline != null && left <= 3;
+  return (
+    <span className={`p-timer${hot ? " hot" : ""}${deadline == null ? " off" : ""}`} style={{ "--f": `${frac * 100}%` } as React.CSSProperties} role="timer" aria-label={`${left} seconds left`}>
+      <span className="tnum">{left}</span>
+    </span>
+  );
 }

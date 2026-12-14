@@ -6,7 +6,7 @@ import { hasKeys } from "../lib/keystore";
 import { addrUrl, ckb } from "../lib/format";
 import { CashOut } from "./CashOut";
 import { envProblem, lsGet } from "./env";
-import { BusyTab, HubLine, Shell, Unsupported } from "./ui";
+import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
 import { useWalletLock, useWalletNode, WALLET_SLOT } from "./useWallet";
 
 export function WalletApp() {
@@ -45,50 +45,61 @@ export function WalletApp() {
   if (problem) return <Unsupported problem={problem} />;
   if (lock === "busy") return <BusyTab />;
 
-  const back = lastShow ? <a href={`/s/${lastShow}`}>← Back to the show</a> : null;
+  const back = lastShow ? (
+    <a className="p-fine-link" href={`/s/${lastShow}`}>
+      ← Back to the show
+    </a>
+  ) : null;
 
   if (exists === false)
     return (
       <Shell>
-        <div className="card center">
-          <h2>No wallet in this browser yet</h2>
-          <p>Your Clink! wallet is created the first time you join a show, and lives in this browser only.</p>
-          <p className="fine">Scan the QR code on the host's screen to join one. {back}</p>
-        </div>
+        <Notice title="No wallet in this browser yet" actions={back}>
+          <p className="p-body">Your Clink! wallet is created the first time you join a show, and lives in this browser only.</p>
+          <p className="p-body soft">Scan the QR code on the host's screen to join one.</p>
+        </Notice>
       </Shell>
     );
 
   if (w.boot === "error")
     return (
       <Shell>
-        <div className="card center">
-          <h2>Your wallet couldn't start</h2>
-          <p className="err">{w.bootError}</p>
-          <button onClick={() => location.reload()}>Try again</button>
-        </div>
+        <Notice
+          title="Your wallet couldn't start"
+          actions={
+            <button className="c-btn" onClick={() => location.reload()}>
+              Try again
+            </button>
+          }
+        >
+          <p className="p-error-detail">{w.bootError}</p>
+        </Notice>
       </Shell>
     );
 
   const ch = w.channel;
+  const inChannel = ch && ch.state === "ChannelReady" ? ch.local : null;
   return (
-    <Shell balance={ch?.state === "ChannelReady" ? ch.local : undefined}>
+    <Shell balance={inChannel ?? undefined}>
       <HubLine hubLink={w.boot === "up" ? w.hubLink : undefined} />
-      <div className="card">
-        <h2>Your wallet</h2>
-        {w.boot !== "up" ? (
-          <p className="fine">Starting your wallet… (a few seconds)</p>
-        ) : (
-          <>
-            <dl className="kv">
-              <dt>In your prize channel</dt>
-              <dd>{ch === undefined ? "…" : ch && ch.state === "ChannelReady" ? `${ckb(ch.local)} CKB` : "no open channel"}</dd>
-              <dt>On-chain balance</dt>
-              <dd>{onchain == null ? "…" : `${ckb(onchain)} CKB`}</dd>
-              <dt>Address (testnet)</dt>
-              <dd className="mono break">
-                {w.wallet!.node.address}{" "}
+      <section className="p-wallet">
+        <h1 className="p-wallet-h">Your wallet</h1>
+        <div className="p-balance" data-bot={w.boot === "up" ? "wallet" : undefined}>
+          {w.boot !== "up" ? (
+            <p className="p-body soft">Starting your wallet… (a few seconds)</p>
+          ) : (
+            <>
+              <div className="p-sub">In your prize channel</div>
+              <div className="serif p-balance-amt">{ch === undefined ? "…" : inChannel != null ? `${ckb(inChannel)} CKB` : "No open channel"}</div>
+              <div className="p-balance-meta">
+                <span>On-chain: {onchain == null ? "…" : `${ckb(onchain)} CKB`}</span>
+              </div>
+              <div className="p-addr">
+                <span className="mono" title={w.wallet!.node.address}>
+                  {w.wallet!.node.address.slice(0, 10)}…{w.wallet!.node.address.slice(-6)}
+                </span>
                 <button
-                  className="link"
+                  className="c-btn ghost sm"
                   onClick={() =>
                     navigator.clipboard?.writeText(w.wallet!.node.address).then(
                       () => setCopied(true),
@@ -96,21 +107,19 @@ export function WalletApp() {
                     )
                   }
                 >
-                  {copied ? "copied" : "copy"}
-                </button>{" "}
-                <a href={addrUrl(w.wallet!.node.address)} target="_blank" rel="noreferrer">
-                  explorer
+                  {copied ? "Copied" : "Copy"}
+                </button>
+                <a className="c-btn ghost sm" href={addrUrl(w.wallet!.node.address)} target="_blank" rel="noreferrer">
+                  Explorer
                 </a>
-              </dd>
-            </dl>
-            <CashOut wallet={w.wallet} channel={ch} setChannel={w.setChannel} hubLink={w.hubLink} />
-          </>
-        )}
-        <p className="fine">
-          Testnet CKB, no money value. The wallet's keys live only in this browser: clearing this site's data loses them.
-        </p>
-        {back && <p className="fine">{back}</p>}
-      </div>
+              </div>
+            </>
+          )}
+        </div>
+        {w.boot === "up" && <CashOut wallet={w.wallet} channel={ch} setChannel={w.setChannel} hubLink={w.hubLink} />}
+        <p className="p-fine">Testnet CKB, no cash value. Your wallet lives in this browser: clearing this site's data deletes it, so cash out first.</p>
+        {back}
+      </section>
     </Shell>
   );
 }
