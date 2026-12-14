@@ -6,11 +6,13 @@ import "./player/player.css";
 import "./host/host.css";
 import "./screen/screen.css";
 import "./proof/proof.css";
+import "./sponsor/sponsor.css";
 import { PlayerApp } from "./player/PlayerApp";
 import { WalletApp } from "./player/WalletApp";
 import { HostApp } from "./host/HostApp";
 import { ScreenApp } from "./screen/ScreenApp";
 import { ProofApp } from "./proof/ProofApp";
+import { SponsorApp } from "./sponsor/SponsorApp";
 
 // Routes: /s/:showId (player), /wallet (player's wallet, cash-out), /host, /screen/:showId, /proof/:showId
 function route() {
@@ -20,6 +22,7 @@ function route() {
   if (a === "host") return <HostApp />;
   if (a === "screen" && b) return <ScreenApp showId={b} />;
   if (a === "proof" && b) return <ProofApp showId={b} />;
+  if (a === "sponsor" && b) return <SponsorApp showId={b} />;
   return (
     <div className="player">
       <main>
