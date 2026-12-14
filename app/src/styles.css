@@ -50,3 +50,4 @@ label { display: block; margin: 0.8em 0; color: var(--mute); font-size: 0.9rem; 
 .escrow-st.held { color: var(--accent); }
 .escrow-st.settled { color: var(--ok); }
 .escrow-st.cancelled, .escrow-st.expired { color: var(--mute); }
+.page-loading { min-height: 100vh; background: var(--ink); }
