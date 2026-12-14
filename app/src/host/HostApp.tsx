@@ -4,6 +4,7 @@ import { ckb, ms, pct, short } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
 import { useServerClock } from "../lib/clock";
 import { CheckIcon, CrossIcon, Shape, WarnIcon, Wordmark, coinColour } from "../lib/brand";
+import { fmtCountdown, untilStart } from "../lib/countdown";
 import ckbFiber from "../../../content/ckb-fiber.json";
 import warmup from "../../../content/warmup.json";
 
@@ -155,6 +156,19 @@ function Check({ ok, warn = false, title, children, aside }: { ok: boolean; warn
   );
 }
 
+// ---------------------------------------------------------------- scheduled start
+
+/** epoch ms -> the value of an <input type="datetime-local"> (the host's local time). */
+const toLocalInput = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+/** <input type="datetime-local"> value (local time) -> epoch ms (UTC), or null when empty/invalid. */
+function fromLocalInput(v: string): number | null {
+  if (!v) return null;
+  const ms = new Date(v).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+const localTime = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
+const SCHEDULE_NOTE = "Players and the big screen see a countdown. It never starts the show: you still press Start.";
+
 // ---------------------------------------------------------------- set up (new show)
 
 interface Preview {
@@ -188,6 +202,7 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
   const [prize, setPrize] = useState(10);
   const [secs, setSecs] = useState(12);
   const [maxPlayers, setMax] = useState(40);
+  const [startAt, setStartAt] = useState("");
   const [json, setJson] = useState(JSON.stringify(ckbFiber.questions, null, 1));
   const [err, setErr] = useState("");
   const pv = useMemo(() => preview(json), [json]);
@@ -206,7 +221,8 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
   async function create() {
     try {
       const questions = JSON.parse(json);
-      const r = await postJson<StateMsg>("/api/host/shows", { title, questions, prizeCkb: prize, questionSecs: secs, maxPlayers }, token);
+      const startsAt = fromLocalInput(startAt);
+      const r = await postJson<StateMsg>("/api/host/shows", { title, questions, prizeCkb: prize, questionSecs: secs, maxPlayers, ...(startsAt != null ? { startsAt } : {}) }, token);
       onCreated(r.show.id);
     } catch (e) {
       setErr((e as Error).message);
@@ -244,6 +260,9 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
             </Field>
             <Field label="Player cap">
               <input className="hc-input" type="number" min={1} max={200} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
+            </Field>
+            <Field label="Scheduled start (optional, your local time)" hint={SCHEDULE_NOTE} className="hc-span">
+              <input className="hc-input" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
             </Field>
           </div>
 
@@ -375,12 +394,13 @@ function Control({ id, token }: { id: string; token: string }) {
     };
   }, [id, token]);
 
-  // Redraw the countdown while a question is open.
+  // Redraw the countdown while a question is open, or while a scheduled start counts down.
+  const scheduled = st?.show.status === "lobby" && st.show.startsAt != null;
   useEffect(() => {
-    if (!counting) return;
+    if (!counting && !scheduled) return;
     const t = setInterval(() => tick((x) => x + 1), 250);
     return () => clearInterval(t);
-  }, [counting]);
+  }, [counting, scheduled]);
 
   async function act(a: "start" | "reveal" | "next" | "end") {
     if (a === "end" && !confirmEnd(st)) return;
@@ -477,7 +497,8 @@ function Control({ id, token }: { id: string; token: string }) {
       )}
       <div className="hc-split">
         <main className="hc-main">
-          {s.status === "lobby" && <ReadyCheck s={s} />}
+          {s.status === "lobby" && <ReadyCheck s={s} now={clock()} />}
+          {s.status === "lobby" && <Schedule s={s} token={token} onSaved={setSt} />}
           {s.status === "running" && <LiveQuestion st={st} left={counting && s.deadline ? s.deadline - clock() : null} />}
           {(s.status === "ended" || s.status === "settled") && <Wrap s={s} stats={stats} />}
 
@@ -536,9 +557,10 @@ function Control({ id, token }: { id: string; token: string }) {
   );
 }
 
-function ReadyCheck({ s }: { s: ShowState }) {
+function ReadyCheck({ s, now }: { s: ShowState; now: number }) {
   const e = s.escrow;
   const held = e ? e.held + e.settled : 0;
+  const left = untilStart(s.startsAt, now);
   return (
     <>
       <h2 className="hc-h serif">Ready check</h2>
@@ -557,8 +579,60 @@ function ReadyCheck({ s }: { s: ShowState }) {
           </Check>
         )}
         <Check ok={s.hubOk} title={s.hubOk ? "Payment hub reachable" : "Payment hub unreachable"} />
+        {s.startsAt != null && (
+          <Check ok={left != null} warn title={left != null ? `Starts in ${fmtCountdown(left)}` : "Scheduled start has passed: start when you're ready"} aside={<span>{localTime(s.startsAt)}</span>}>
+            {SCHEDULE_NOTE}
+          </Check>
+        )}
       </div>
     </>
+  );
+}
+
+/** Set, change or clear the scheduled start while the lobby is open. */
+function Schedule({ s, token, onSaved }: { s: ShowState; token: string; onSaved: (st: StateMsg) => void }) {
+  const [v, setV] = useState(() => (s.startsAt != null ? toLocalInput(s.startsAt) : ""));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function save(startsAt: number | null) {
+    setBusy(true);
+    try {
+      onSaved(await postJson<StateMsg>(`/api/host/shows/${s.id}/schedule`, { startsAt }, token));
+      setErr("");
+      if (startsAt == null) setV("");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form
+      className="hc-sched"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(fromLocalInput(v));
+      }}
+    >
+      <Field label="Scheduled start (your local time)" hint={SCHEDULE_NOTE}>
+        <input className="hc-input" type="datetime-local" value={v} onChange={(e) => setV(e.target.value)} />
+      </Field>
+      <div className="hc-actions">
+        <button className="c-btn sm" disabled={busy || !v}>
+          {s.startsAt != null ? "Update start time" : "Set start time"}
+        </button>
+        {s.startsAt != null && (
+          <button type="button" className="c-btn ghost sm" disabled={busy} onClick={() => save(null)}>
+            Clear
+          </button>
+        )}
+      </div>
+      {err && (
+        <p className="hc-err" role="alert">
+          {err}
+        </p>
+      )}
+    </form>
   );
 }
 

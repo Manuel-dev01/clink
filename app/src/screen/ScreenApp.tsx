@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { getJson, type StateMsg } from "../lib/api";
+import { getJson, withRoster, type BoardMsg, type Person, type StateMsg } from "../lib/api";
 import { ckb, ms, short } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
 import { useServerClock } from "../lib/clock";
 import { PoolBadge } from "../lib/PoolBadge";
-import { Avatar, CheckIcon, Shape, Wordmark } from "../lib/brand";
+import { Avatar, CheckIcon, coinColour, initial, Shape, Wordmark } from "../lib/brand";
 import { clink, unlockFx } from "../lib/fx";
 import { QrCode } from "./QrCode";
+import { fmtCountdown, sayCountdown, untilStart } from "../lib/countdown";
 
 interface Wave {
   q: number;
@@ -14,6 +15,17 @@ interface Wave {
   revealAt: number;
   paid: { latency: number }[];
   failed: number;
+  /** when the last winner's payout finished (paid or failed) */
+  doneAt: number | null;
+}
+interface EndRow {
+  name: string;
+  k?: string;
+  correct: number;
+  won: number;
+}
+interface Cheer extends Person {
+  id: number;
 }
 
 /** How long the reveal (right answer and split) holds the stage before the payout wave takes over. */
@@ -22,12 +34,25 @@ const REVEAL_HOLD_MS = 3500;
 const WAVE_COLS = 6;
 const WAVE_MAX_CELLS = 36;
 const LOBBY_MAX_COINS = 28;
+/** Between rounds: the board takes the stage this long after the payout wave finishes… */
+const BOARD_AFTER_WAVE_MS = 4000;
+/** …or this long after the reveal if some payouts are still pending (held for offline players). */
+const BOARD_LATEST_MS = 20_000;
+/** Cheers on screen at once, and how long each stays. */
+const CHEERS_MAX = 3;
+const CHEER_MS = 4500;
 
 export function ScreenApp({ showId }: { showId: string }) {
   const [st, setSt] = useState<StateMsg | null>(null);
   const [wave, setWave] = useState<Wave | null>(null);
-  const [board, setBoard] = useState<{ name: string; correct: number; won: number }[]>([]);
+  const [board, setBoard] = useState<EndRow[]>([]);
+  const [between, setBetween] = useState<BoardMsg | null>(null);
+  const [cheers, setCheers] = useState<Cheer[]>([]);
   const [sound, setSound] = useState(false);
+  const soundRef = useRef(false);
+  soundRef.current = sound;
+  /** Local time we first saw each reveal (for a screen opened or reloaded mid-reveal). */
+  const seenReveal = useRef<{ q: number; at: number } | null>(null);
   const live = useRef<Live | null>(null);
   const clock = useServerClock(st?.serverTime);
   const [, tick] = useState(0);
@@ -36,15 +61,25 @@ export function ScreenApp({ showId }: { showId: string }) {
     const l = new Live();
     live.current = l;
     l.on((m: Msg) => {
-      if (m.t === "state") setSt(m as StateMsg);
+      if (m.t === "state") setSt((prev) => withRoster(m as StateMsg, prev));
+      if (m.t === "leaderboard" && m.showId === showId) setBetween(m as BoardMsg);
+      if (m.t === "cheer") {
+        const c: Cheer = { name: m.name, k: m.k, id: Date.now() + Math.random() };
+        setCheers((cs) => [...cs, c].slice(-CHEERS_MAX));
+        setTimeout(() => setCheers((cs) => cs.filter((x) => x.id !== c.id)), CHEER_MS);
+        // A glass clink: higher and softer than the payout coin. Only once the room's sound is on.
+        if (soundRef.current) clink(0.16, 1.35);
+      }
       if (m.t === "answer_count") setSt((s) => (s && s.show.currentQ === m.q ? { ...s, show: { ...s.show, answered: m.answered } } : s));
-      if (m.t === "reveal") setWave({ q: m.q, winners: m.winners, revealAt: Date.now(), paid: [], failed: 0 });
+      if (m.t === "reveal") setWave({ q: m.q, winners: m.winners, revealAt: Date.now(), paid: [], failed: 0, doneAt: m.winners === 0 ? Date.now() : null });
       if (m.t === "payout")
         setWave((w) => {
           if (!w || w.q !== m.q) return w;
-          if (m.status === "success") return { ...w, paid: [...w.paid, { latency: m.latencyMs ?? 0 }] };
-          if (m.status === "abandoned" || m.status === "unknown") return { ...w, failed: w.failed + 1 };
-          return w;
+          let next = w;
+          if (m.status === "success") next = { ...w, paid: [...w.paid, { latency: m.latencyMs ?? 0 }] };
+          else if (m.status === "abandoned" || m.status === "unknown") next = { ...w, failed: w.failed + 1 };
+          else return w;
+          return next.paid.length + next.failed >= next.winners && !next.doneAt ? { ...next, doneAt: Date.now() } : next;
         });
       if (m.t === "show_end") getJson<typeof board>(`/api/shows/${showId}/leaderboard`).then(setBoard).catch(() => {});
     });
@@ -89,17 +124,44 @@ export function ScreenApp({ showId }: { showId: string }) {
   const q = st.question;
   const r = st.reveal;
   const inQuestion = q && s.phase !== "lobby" && s.phase !== "ended";
-  const showWave = !!(inQuestion && r && wave && wave.q === q.q && wave.winners > 0 && Date.now() - wave.revealAt >= REVEAL_HOLD_MS);
+  if (r && q && seenReveal.current?.q !== q.q) seenReveal.current = { q: q.q, at: Date.now() };
+  const w = wave && q && wave.q === q.q ? wave : null;
+  const t = Date.now();
+  // Between rounds: once the payout wave has finished (or right after the reveal if nobody won),
+  // or after a cap if prizes are still held for players who went offline.
+  const boardReady = !!(inQuestion && r && between && between.afterQ === q.q && between.ranked > 0);
+  const showBoard =
+    boardReady &&
+    (w
+      ? t - w.revealAt >= REVEAL_HOLD_MS && ((w.doneAt != null && t - w.doneAt >= (w.winners ? BOARD_AFTER_WAVE_MS : 0)) || t - w.revealAt >= BOARD_LATEST_MS)
+      : t - (seenReveal.current?.at ?? t) >= REVEAL_HOLD_MS);
+  const showWave = !!(inQuestion && r && w && w.winners > 0 && t - w.revealAt >= REVEAL_HOLD_MS) && !showBoard;
 
   return (
     <div className="bs">
-      {s.phase === "lobby" && <Lobby st={st} joinUrl={joinUrl} sound={sound} onSound={() => (unlockFx(), setSound(true))} />}
+      {s.phase === "lobby" && <Lobby st={st} joinUrl={joinUrl} sound={sound} onSound={() => (unlockFx(), setSound(true))} now={clock()} />}
 
       {inQuestion && !r && <QuestionView st={st} left={s.deadline ? s.deadline - clock() : null} />}
 
-      {inQuestion && r && !showWave && <RevealView st={st} wave={wave && wave.q === q.q ? wave : null} />}
+      {inQuestion && r && !showWave && !showBoard && <RevealView st={st} wave={w} />}
 
       {showWave && wave && <WaveView st={st} wave={wave} sound={sound} />}
+
+      {showBoard && between && <BoardView st={st} board={between} />}
+
+      {cheers.length > 0 && (
+        <ul className="bs-cheers" aria-live="polite" aria-label="Cheers">
+          {cheers.map((c) => (
+            <li key={c.id} className="bs-cheer">
+              <Avatar name={c.name} colourKey={c.k} size={64} />
+              <span>
+                <b>{c.name}</b> cheers the room
+              </span>
+              <GlassesIcon />
+            </li>
+          ))}
+        </ul>
+      )}
 
       {!inQuestion && s.phase !== "lobby" && s.phase !== "ended" && (
         <div className="bs-stage">
@@ -166,9 +228,12 @@ function Answered({ st }: { st: StateMsg }) {
 
 // ---------------------------------------------------------------- B01 lobby
 
-function Lobby({ st, joinUrl, sound, onSound }: { st: StateMsg; joinUrl: string; sound: boolean; onSound: () => void }) {
+function Lobby({ st, joinUrl, sound, onSound, now }: { st: StateMsg; joinUrl: string; sound: boolean; onSound: () => void; now: number }) {
   const s = st.show;
-  const coins = Math.min(s.players, LOBBY_MAX_COINS);
+  // Newest joiners first, with their initials; plain coins only if the names haven't arrived.
+  const people = (st.roster?.people ?? []).slice(0, LOBBY_MAX_COINS);
+  const coins = st.roster ? people.length : Math.min(s.players, LOBBY_MAX_COINS);
+  const left = untilStart(s.startsAt, now);
   return (
     <div className="bs-split">
       <section className="bs-left bs-photo bs-photo-crowd">
@@ -191,9 +256,13 @@ function Lobby({ st, joinUrl, sound, onSound }: { st: StateMsg; joinUrl: string;
         <div className="bs-lobby-foot">
           {s.players > 0 && (
             <div className="bs-coins" aria-hidden>
-              {Array.from({ length: coins }, (_, i) => (
-                <span key={i} className="bs-coin" style={{ background: `var(--coin-${i % 5})`, animationDelay: `${(i % 12) * 40}ms` }} />
-              ))}
+              {st.roster
+                ? people.map((x, i) => (
+                    <span key={`${x.k}${i}`} className="bs-coin" style={{ background: coinColour(x.k), animationDelay: `${(i % 12) * 40}ms` }}>
+                      {initial(x.name)}
+                    </span>
+                  ))
+                : Array.from({ length: coins }, (_, i) => <span key={i} className="bs-coin" style={{ background: `var(--coin-${i % 5})`, animationDelay: `${(i % 12) * 40}ms` }} />)}
               {s.players > coins && <span className="bs-more tnum">+{s.players - coins}</span>}
             </div>
           )}
@@ -206,6 +275,23 @@ function Lobby({ st, joinUrl, sound, onSound }: { st: StateMsg; joinUrl: string;
               <div className="bs-num serif tnum">{s.ready}</div>
               <div className="bs-lbl">ready to win</div>
             </div>
+            {left != null ? (
+              <div role="timer" aria-label={`Starts in ${sayCountdown(left)}`}>
+                <div className="bs-num serif tnum gold" aria-hidden>
+                  {fmtCountdown(left)}
+                </div>
+                <div className="bs-lbl" aria-hidden>
+                  until we start
+                </div>
+              </div>
+            ) : (
+              s.startsAt != null && (
+                <div>
+                  <div className="bs-num bs-num-sm serif gold">Any moment</div>
+                  <div className="bs-lbl">until we start</div>
+                </div>
+              )
+            )}
           </div>
           <p className="bs-commit">answer key committed: {short(s.commitment, 10)}</p>
         </div>
@@ -426,9 +512,69 @@ function WaveView({ st, wave, sound }: { st: StateMsg; wave: Wave; sound: boolea
   );
 }
 
+// ---------------------------------------------------------------- B05 between rounds
+
+function BoardView({ st, board }: { st: StateMsg; board: BoardMsg }) {
+  const s = st.show;
+  const q = st.question!;
+  const left = Math.max(0, s.total - q.q - 1);
+  return (
+    <div className="bs-stage bs-between">
+      <section className="bs-bt-main">
+        <div className="bs-mute">After question {q.q + 1}</div>
+        <h1 className="bs-bt-h serif">
+          Top of the <i>room</i>
+        </h1>
+        <ol className="bs-bt-rows">
+          {board.top.map((b) => (
+            <li key={b.rank} className={b.rank === 1 ? "champ" : ""}>
+              <span className="bs-rank tnum">{b.rank}</span>
+              <Avatar name={b.name} colourKey={b.k} size={76} />
+              <span className="bs-bname">{b.name}</span>
+              <span className="bs-bt-avg tnum">{b.avgMs != null ? `avg ${ms(b.avgMs)}` : ""}</span>
+              <span className="bs-bwon tnum">{ckb(b.won)}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="bs-bt-foot">Score is CKB won. Ties go to the faster answers.</p>
+      </section>
+      <aside className="bs-bt-side bs-photo">
+        <div>
+          <div className="bs-mute">Paid so far</div>
+          <div className="bs-bt-paid serif tnum">{ckb(board.paid.amount)}</div>
+          <div>
+            CKB across {board.paid.count} payout{board.paid.count === 1 ? "" : "s"}
+          </div>
+        </div>
+        <div>
+          <div className="bs-mute">Still to win</div>
+          {left > 0 ? (
+            <>
+              <div className="bs-bt-left serif tnum">{ckb(s.prize)} CKB</div>
+              <div>
+                each, over {left} question{left === 1 ? "" : "s"}
+              </div>
+            </>
+          ) : (
+            <div className="bs-bt-last">That was the last question.</div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function GlassesIcon() {
+  return (
+    <svg className="bs-cheer-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M8 2h5l-1 8a3 3 0 0 1-3 0L8 2zM10.5 10v8M8 22h5M16 4h5l-1 8a3 3 0 0 1-3 0l-1-8zM18.5 12v6M16 22h5" />
+    </svg>
+  );
+}
+
 // ---------------------------------------------------------------- B06 wrap
 
-function EndView({ st, board, proofUrl, showId }: { st: StateMsg; board: { name: string; correct: number; won: number }[]; proofUrl: string; showId: string }) {
+function EndView({ st, board, proofUrl, showId }: { st: StateMsg; board: EndRow[]; proofUrl: string; showId: string }) {
   const s = st.show;
   const top = board.slice(0, 5);
   const rest = board.slice(5);
@@ -447,7 +593,7 @@ function EndView({ st, board, proofUrl, showId }: { st: StateMsg; board: { name:
               {top.map((b, i) => (
                 <li key={i} className={i === 0 ? "champ" : ""}>
                   <span className="bs-rank">{i + 1}</span>
-                  <Avatar name={b.name} size={64} />
+                  <Avatar name={b.name} colourKey={b.k} size={64} />
                   <span className="bs-bname">{b.name}</span>
                   <span className="bs-bright">{b.correct} right</span>
                   <span className="bs-bwon tnum">{ckb(b.won)} CKB</span>

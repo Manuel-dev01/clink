@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getJson, type AppConfig, type StateMsg } from "../lib/api";
+import { getJson, withRoster, type AppConfig, type BoardMsg, type MyRankMsg, type Person, type Roster, type StateMsg } from "../lib/api";
 import { ckb, ms, short, txUrl } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
 import { abandonStaleOpens, makeInvoice } from "./node";
@@ -11,6 +11,7 @@ import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
 import { ArrowIcon, Avatar, CheckIcon, CrossIcon, LockIcon, RetryIcon, Shape, WarnIcon } from "../lib/brand";
 import { payoutFx, unlockFx } from "../lib/fx";
 import { useWalletLock, useWalletNode } from "./useWallet";
+import { fmtCountdown, sayCountdown, untilStart, useTicker } from "../lib/countdown";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 interface PayoutMsg {
@@ -52,6 +53,11 @@ export function PlayerApp({ showId }: { showId: string }) {
   const [notice, setNotice] = useState("");
   const [connected, setConnected] = useState(true);
   const [flash, setFlash] = useState<PayoutMsg | null>(null);
+  const [me, setMe] = useState<Person | null>(null); // our name and coin key, as the server has them
+  const [board, setBoard] = useState<BoardMsg | null>(null);
+  const [myRank, setMyRank] = useState<MyRankMsg | null>(null);
+  const [cheers, setCheers] = useState<Record<number, "sending" | "sent" | string>>({});
+  const [roomCheer, setRoomCheer] = useState<(Person & { id: number }) | null>(null);
   const live = useRef<Live | null>(null);
   const preInvoice = useRef<{ q: number; invoice: string } | null>(null);
   const clock = useServerClock(state?.serverTime);
@@ -95,7 +101,7 @@ export function PlayerApp({ showId }: { showId: string }) {
   const onMessage = useCallback((m: Msg) => {
     switch (m.t) {
       case "state":
-        setState(m as StateMsg);
+        setState((prev) => withRoster(m as StateMsg, prev));
         lsSet("gbam-last-show", showId); // for the wallet page's "back to the show" link
         break;
       case "channel_status":
@@ -144,7 +150,33 @@ export function PlayerApp({ showId }: { showId: string }) {
       case "request_invoice":
         answerInvoiceRequest(m);
         break;
+      case "me":
+        setMe({ name: m.name, k: m.k });
+        break;
+      case "leaderboard":
+        if (m.showId === showId) setBoard(m as BoardMsg);
+        break;
+      case "my_rank":
+        if (m.showId === showId) setMyRank(m as MyRankMsg);
+        break;
+      case "cheer_ok":
+        setCheers((c) => ({ ...c, [m.q]: "sent" }));
+        break;
+      case "cheer": {
+        // Someone raised a glass (maybe us: our own shows as "Cheers sent" on the button instead).
+        const id = Date.now();
+        setRoomCheer({ name: m.name, k: m.k, id });
+        setTimeout(() => setRoomCheer((c) => (c?.id === id ? null : c)), 4000);
+        break;
+      }
       case "error":
+        if (m.ref === "cheer") {
+          setCheers((c) => {
+            const q = Object.keys(c).find((k) => c[Number(k)] === "sending");
+            return q == null ? c : { ...c, [q]: m.error };
+          });
+          break;
+        }
         setPending(null);
         if (m.ref === "hello" && FATAL_HELLO.test(m.error)) {
           lsSet(joinedKey(showId), null);
@@ -192,6 +224,12 @@ export function PlayerApp({ showId }: { showId: string }) {
       }
     }
     live.current?.send({ t: "answer", q, choice, invoice });
+  }
+
+  function sendCheer(q: number) {
+    if (cheers[q] === "sending" || cheers[q] === "sent") return;
+    setCheers((c) => ({ ...c, [q]: "sending" }));
+    live.current?.send({ t: "cheer", q });
   }
 
   /** Onboarding failed: say hello again; the server re-queues the player (onboard() restarts from "failed"). */
@@ -254,14 +292,7 @@ export function PlayerApp({ showId }: { showId: string }) {
                 </span>
               </div>
             )}
-            {ps && ps.players > 0 && (
-              <div className="p-in">
-                <CoinPile n={Math.min(ps.players, 3)} size={28} overlap />
-                <span>
-                  {ps.players} {ps.players === 1 ? "player is" : "players are"} in
-                </span>
-              </div>
-            )}
+            {ps && ps.players > 0 && <WhoIsIn roster={preview?.roster} players={ps.players} />}
             {lateQ != null && ps && (
               <p className="p-hero-note">
                 Question {lateQ + 1} of {ps.total} is on now. Join and you're in from the next question you can answer.
@@ -312,7 +343,7 @@ export function PlayerApp({ showId }: { showId: string }) {
   const reveal = state?.reveal;
   const ready = stage.stage === "ready";
   const live_ = show && show.phase !== "ended";
-  const me = lsGet("gbam-name") || name;
+  const meName = me?.name || lsGet("gbam-name") || name;
 
   return (
     <Shell connected={connected} balance={ready && channel ? channel.local : undefined} home={!live_}>
@@ -324,7 +355,7 @@ export function PlayerApp({ showId }: { showId: string }) {
       {w.boot === "up" && live_ && <HubLine hubLink={w.hubLink} hubOk={show?.hubOk} />}
 
       {(!show || show.phase === "lobby") && (
-        <Lobby show={show} me={me} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
+        <Lobby show={show} me={meName} myKey={me?.k} roster={state?.roster} clock={clock} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
       )}
 
       {show && q && (show.phase === "question" || show.phase === "locked" || show.phase === "reveal") && (
@@ -349,7 +380,29 @@ export function PlayerApp({ showId }: { showId: string }) {
           <h1 className={`serif p-qtext${answers[q.q] != null && !reveal ? " dim" : ""}`}>{q.text}</h1>
 
           {reveal?.q === q.q ? (
-            <Reveal q={q} reveal={reveal} mine={answers[q.q]} known={answersKnown} payout={payouts[q.q]} ready={ready} celebrate={flash?.q === q.q ? flash.payoutId : null} showId={showId} remaining={show.total - q.q - 1} prize={show.prize} />
+            <>
+              <Reveal
+                q={q}
+                reveal={reveal}
+                mine={answers[q.q]}
+                known={answersKnown}
+                payout={payouts[q.q]}
+                ready={ready}
+                celebrate={flash?.q === q.q ? flash.payoutId : null}
+                showId={showId}
+                remaining={show.total - q.q - 1}
+                prize={show.prize}
+                me={me ?? { name: meName, k: "" }}
+                cheer={cheers[q.q]}
+                onCheer={() => sendCheer(q.q)}
+              />
+              {roomCheer && roomCheer.k !== me?.k && (
+                <p className="p-cheer-line" role="status">
+                  <Avatar name={roomCheer.name} colourKey={roomCheer.k} size={22} /> {roomCheer.name} cheers the room
+                </p>
+              )}
+              <BetweenRounds q={q.q} board={board} mine={myRank} me={me ?? { name: meName, k: "" }} />
+            </>
           ) : (
             <div className="p-choices">
               {q.choices.map((c, i) => {
@@ -403,7 +456,7 @@ export function PlayerApp({ showId }: { showId: string }) {
 
       {show && show.phase === "ended" && (
         <EndOfShow
-          me={me}
+          me={meName}
           won={won}
           correct={correct}
           total={show.total}
@@ -489,22 +542,53 @@ function Fatal({ error, showId, maxPlayers, title }: { error: string; showId: st
   );
 }
 
-/** A pile of player coins (anonymous: the public state only has a count). */
-function CoinPile({ n, size = 40, overlap = false, me }: { n: number; size?: number; overlap?: boolean; me?: string }) {
-  const coins = Array.from({ length: n }, (_, i) => i);
+/** "Jonas, Amara and 211 others are in", with their coins. */
+function WhoIsIn({ roster, players }: { roster?: Roster; players: number }) {
+  const names = roster?.people.slice(0, 2).map((x) => x.name) ?? [];
+  let line: string;
+  if (names.length === 0 || names.length < Math.min(players, 2)) line = `${players} ${players === 1 ? "player is" : "players are"} in`;
+  else if (players === 1) line = `${names[0]} is in`;
+  else if (players === 2) line = `${names[0]} and ${names[1]} are in`;
+  else line = `${names[0]}, ${names[1]} and ${players - 2} other${players - 2 > 1 ? "s" : ""} are in`;
   return (
-    <div className={`p-pile${overlap ? " overlap" : ""}`} aria-hidden>
-      {coins.map((i) => (
-        <span key={i} className="p-pcoin" style={{ width: size, height: size, background: `var(--coin-${(i * 3 + 1) % 5})`, animationDelay: `${Math.min(i, 30) * 25}ms` }} />
-      ))}
-      {me && <Avatar name={me} size={Math.round(size * 1.3)} me />}
+    <div className="p-in">
+      <CoinPile people={roster?.people.slice(0, 3) ?? []} anon={roster ? 0 : Math.min(players, 3)} size={28} overlap />
+      <span>{line}</span>
     </div>
   );
 }
 
-function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boolean; boot: string; stage: { stage: Stage; detail: string | null; grantTx: string | null }; cfg: AppConfig | null; onRetry: () => void }) {
+/** A pile of player coins with their initials; `anon` plain coins when only a count is known. */
+function CoinPile({ people, anon = 0, size = 40, overlap = false, me, myKey }: { people: Person[]; anon?: number; size?: number; overlap?: boolean; me?: string; myKey?: string }) {
+  return (
+    <div className={`p-pile${overlap ? " overlap" : ""}`} aria-hidden>
+      {people.map((x, i) => (
+        <Avatar key={`${x.k}${i}`} name={x.name} colourKey={x.k} size={size} className="p-pcoin" />
+      ))}
+      {Array.from({ length: anon }, (_, i) => (
+        <span key={`a${i}`} className="p-pcoin" style={{ width: size, height: size, background: `var(--coin-${(i * 3 + 1) % 5})` }} />
+      ))}
+      {me && <Avatar name={me} colourKey={myKey || me} size={Math.round(size * 1.3)} me />}
+    </div>
+  );
+}
+
+function Lobby(p: {
+  show: StateMsg["show"] | undefined;
+  me: string;
+  myKey?: string;
+  roster?: Roster;
+  clock: () => number;
+  ready: boolean;
+  boot: string;
+  stage: { stage: Stage; detail: string | null; grantTx: string | null };
+  cfg: AppConfig | null;
+  onRetry: () => void;
+}) {
   const { show, ready } = p;
   const [why, setWhy] = useState(false);
+  useTicker(show?.startsAt != null, 500);
+  const left = untilStart(show?.startsAt, p.clock());
   if (!ready)
     return (
       <section className="p-setup" data-bot="setup" data-pre={show ? undefined : ""}>
@@ -521,6 +605,7 @@ function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boole
             <span className="c-chip">
               {show.title} · {show.total} questions · {ckb(show.prize)} CKB each
             </span>
+            {left != null && <span className="c-chip">Starts in {fmtCountdown(left)}</span>}
           </div>
         )}
         <Stepper boot={p.boot} stage={p.stage} cfg={p.cfg} onRetry={p.onRetry} />
@@ -539,10 +624,21 @@ function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boole
         <span className="p-lobby-title">{show?.title}</span>
         <span className="c-chip ok">✓ Ready</span>
       </div>
-      <div className="p-lobby-big">
-        <div className="p-sub">Waiting for the host to start</div>
-        <h1 className="serif p-lobby-name">{show?.title}</h1>
-      </div>
+      {left != null ? (
+        <div className="p-lobby-big">
+          <div className="p-sub" aria-hidden>
+            Starts in
+          </div>
+          <div className="serif p-lobby-count tnum" role="timer" aria-label={`Starts in ${sayCountdown(left)}`}>
+            {fmtCountdown(left)}
+          </div>
+        </div>
+      ) : (
+        <div className="p-lobby-big">
+          <div className="p-sub">{show?.startsAt != null ? "Starting any moment" : "Waiting for the host to start"}</div>
+          <h1 className="serif p-lobby-name">{show?.title}</h1>
+        </div>
+      )}
       {show && (
         <div className="p-chips pad">
           <PoolBadge escrow={show.escrow} />
@@ -552,7 +648,7 @@ function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boole
         </div>
       )}
       <div className="p-lobby-room">
-        <CoinPile n={Math.max(0, Math.min((show?.players ?? 1) - 1, 39))} me={p.me} />
+        <LobbyPile show={show} roster={p.roster} me={p.me} myKey={p.myKey} />
       </div>
       <div className="p-lobby-foot">
         <div className="p-count">{show?.players ?? 0} in the room</div>
@@ -564,6 +660,22 @@ function Lobby(p: { show: StateMsg["show"] | undefined; me: string; ready: boole
         )}
       </div>
     </section>
+  );
+}
+
+/** The room's coins: initials of the most recent joiners, yours ringed, "+N" for the rest. */
+function LobbyPile({ show, roster, me, myKey }: { show: StateMsg["show"] | undefined; roster?: Roster; me: string; myKey?: string }) {
+  const MAX = 39;
+  const others = (roster?.people ?? []).filter((x) => !myKey || x.k !== myKey).slice(0, MAX);
+  const total = show?.players ?? 0;
+  // Coins we know nothing about (beyond the roster cap): anonymous, then a count.
+  const anon = roster ? 0 : Math.max(0, Math.min(total - 1, MAX));
+  const rest = Math.max(0, total - 1 - others.length - anon);
+  return (
+    <>
+      <CoinPile people={others} anon={anon} me={me} myKey={myKey} />
+      {rest > 0 && <div className="p-pile-more tnum">+{rest} more</div>}
+    </>
   );
 }
 
@@ -677,11 +789,16 @@ function Reveal(p: {
   showId: string;
   remaining: number;
   prize: number;
+  me: Person;
+  cheer?: "sending" | "sent" | string;
+  onCheer: () => void;
 }) {
   const { q, reveal, mine, payout: po } = p;
   const total = reveal.counts.reduce((s, n) => s + n, 0) || 1;
   const right = q.choices[reveal.answer];
   const others = Math.max(0, reveal.counts[reveal.answer] - 1);
+  // Named coins of other winners (the server sends the first few), shown next to yours.
+  const withYou = (reveal.winners ?? []).filter((x) => x.k !== p.me.k).slice(0, Math.min(3, others));
   const dist = (
     <ul className="p-dist" aria-label="How the room answered">
       {q.choices.map((c, i) => {
@@ -738,15 +855,25 @@ function Reveal(p: {
       <div className="p-out" data-bot="result" data-result={`+${ckb(po.amount)} CKB · Clink!${po.latencyMs != null ? ` (${ms(po.latencyMs)})` : ""}`}>
         <Moment key={p.celebrate ?? "still"} amount={po.amount} latencyMs={po.latencyMs} animate={p.celebrate != null} />
         <div className="c-card p-with">
-          <CoinPile n={Math.min(others, 3)} size={30} overlap />
+          <CoinPile people={withYou} anon={withYou.length ? 0 : Math.min(others, 3)} size={30} overlap me={p.me.name} myKey={p.me.k} />
           <span>
             <b>{others > 0 ? `You and ${others} other${others > 1 ? "s" : ""}` : "You"}</b> got {right}.
           </span>
         </div>
         {dist}
-        <a className="c-btn ghost sm p-receipt" href={`/proof/${p.showId}`}>
-          Receipt
-        </a>
+        <div className="p-win-actions">
+          <button type="button" className="c-btn ghost sm p-cheer" onClick={p.onCheer} disabled={p.cheer === "sending" || p.cheer === "sent"}>
+            <GlassesIcon /> {p.cheer === "sent" ? "Cheers sent" : p.cheer === "sending" ? "Cheers…" : "Cheers the room"}
+          </button>
+          <a className="c-btn ghost sm" href={`/proof/${p.showId}`}>
+            Receipt
+          </a>
+        </div>
+        {p.cheer && p.cheer !== "sending" && p.cheer !== "sent" && (
+          <p className="p-fine" role="status">
+            {p.cheer[0].toUpperCase() + p.cheer.slice(1)}.
+          </p>
+        )}
       </div>
     );
 
@@ -785,6 +912,75 @@ function Reveal(p: {
       <p className="p-body soft">{line}</p>
       <p className="p-fine">It's not in your total until it lands.</p>
     </div>
+  );
+}
+
+function GlassesIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M8 2h5l-1 8a3 3 0 0 1-3 0L8 2zM10.5 10v8M8 22h5M16 4h5l-1 8a3 3 0 0 1-3 0l-1-8zM18.5 12v6M16 22h5" />
+    </svg>
+  );
+}
+
+/**
+ * Between rounds (after the reveal): your place, the top four, your row pinned if you're further
+ * down. Score is CKB won; every number comes from the server's leaderboard and my_rank messages.
+ */
+function BetweenRounds({ q, board, mine, me }: { q: number; board: BoardMsg | null; mine: MyRankMsg | null; me: Person }) {
+  if (!board || board.afterQ !== q || board.ranked === 0) return null;
+  const my = mine && mine.afterQ === q ? mine : null;
+  const top = board.top.slice(0, 4);
+  const isMe = (r: BoardMsg["top"][number]) => (me.k ? r.k === me.k : my?.rank === r.rank);
+  const iAmTop = top.some(isMe);
+  const notes: string[] = [];
+  if (my?.rank != null && my.prevRank != null && my.prevRank !== my.rank) {
+    const d = my.prevRank - my.rank;
+    notes.push(`${d > 0 ? "Up" : "Down"} ${Math.abs(d)} place${Math.abs(d) > 1 ? "s" : ""}`);
+  }
+  if (my && my.streak >= 2) notes.push(`${my.streak} in a row`);
+  return (
+    <section className="p-board" aria-label="Leaderboard">
+      {my?.rank != null ? (
+        <div className="p-board-me">
+          <Avatar name={me.name} colourKey={me.k || me.name} size={60} />
+          <div>
+            <div className="serif p-board-rank tnum">#{my.rank}</div>
+            <div className="p-sub">{notes.length ? notes.join(" · ") : `of ${my.ranked} on the board`}</div>
+          </div>
+        </div>
+      ) : (
+        <p className="p-board-none">Get one right to get on the board.</p>
+      )}
+      <ol className="p-board-list">
+        {top.map((r) => {
+          const you = isMe(r);
+          return (
+            <li key={r.rank} className={you ? "you" : ""}>
+              <span className="p-board-n tnum">{r.rank}</span>
+              <Avatar name={r.name} colourKey={r.k} size={32} />
+              <span className="p-board-name">
+                {r.name}
+                {you ? " (you)" : ""}
+              </span>
+              <span className="p-board-won tnum">{ckb(r.won)} CKB</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="p-board-tie">Ties go to the faster answers</p>
+      {my?.rank != null && !iAmTop && (
+        <ol className="p-board-list" start={my.rank}>
+          <li className="you">
+            <span className="p-board-n tnum">{my.rank}</span>
+            <Avatar name={me.name} colourKey={me.k || me.name} size={32} />
+            <span className="p-board-name">{me.name} (you)</span>
+            <span className="p-board-won tnum">{ckb(my.won)} CKB</span>
+          </li>
+        </ol>
+      )}
+      <p className="p-fine p-board-foot">Score is CKB won. Everyone who's right gets paid, not just the top four.</p>
+    </section>
   );
 }
 
