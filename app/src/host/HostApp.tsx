@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getJson, postJson, type ShowState, type StateMsg } from "../lib/api";
 import { ckb, ms, pct, short } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
+import { useServerClock } from "../lib/clock";
+import { CheckIcon, CrossIcon, Shape, WarnIcon, Wordmark, coinColour } from "../lib/brand";
 import ckbFiber from "../../../content/ckb-fiber.json";
 import warmup from "../../../content/warmup.json";
 
@@ -35,37 +37,46 @@ export function HostApp() {
 
   if (!authed)
     return (
-      <div className="host">
+      <div className="hc hc-login">
         <form
-          className="card"
+          className="hc-login-card"
           onSubmit={(e) => {
             e.preventDefault();
             load();
           }}
         >
-          <h1>Clink! host console</h1>
-          <label>
-            Host token
-            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} />
+          <Wordmark size={30} />
+          <h1 className="hc-h serif">Host console</h1>
+          <label className="hc-field">
+            <span className="hc-label">Host token</span>
+            <input className="hc-input" type="password" autoComplete="current-password" value={token} onChange={(e) => setToken(e.target.value)} />
           </label>
-          <button>Open console</button>
-          {err && <p className="err">{err}</p>}
+          <button className="c-btn hc-wide">Open console</button>
+          {err && (
+            <p className="hc-err" role="alert">
+              {err}
+            </p>
+          )}
         </form>
       </div>
     );
 
   return (
-    <div className="host">
-      <header className="host-bar">
-        <h1>Clink! host</h1>
-        <select value={sel ?? ""} onChange={(e) => setSel(e.target.value || null)}>
-          <option value="">+ New show</option>
-          {shows.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title} · {s.id} · {s.status}
-            </option>
-          ))}
-        </select>
+    <div className="hc">
+      <header className="hc-bar">
+        <Wordmark size={22} />
+        <span className="hc-bar-host">Host</span>
+        <label className="hc-pick">
+          <span className="hc-sr">Show</span>
+          <select className="hc-input hc-select" value={sel ?? ""} onChange={(e) => setSel(e.target.value || null)}>
+            <option value="">+ New show</option>
+            {shows.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title} · {s.id} · {s.status}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
       {sel ? (
         <Control id={sel} token={token} />
@@ -82,6 +93,96 @@ export function HostApp() {
   );
 }
 
+// ---------------------------------------------------------------- shared bits
+
+type Step = "setup" | "ready" | "live" | "wrap";
+const STEPS: { k: Step; label: string }[] = [
+  { k: "setup", label: "Set up" },
+  { k: "ready", label: "Ready check" },
+  { k: "live", label: "Live" },
+  { k: "wrap", label: "Wrap" },
+];
+
+/** Where the show is, as a progress indicator (not navigation: the show's status decides the step). */
+function Steps({ current }: { current: Step }) {
+  const at = STEPS.findIndex((s) => s.k === current);
+  return (
+    <ol className="hc-steps" aria-label="Show progress">
+      {STEPS.map((s, i) => (
+        <li key={s.k} className={i < at ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>
+          <span className="hc-step-n">{i < at ? <CheckIcon size={12} colour="var(--ink)" /> : i + 1}</span>
+          {s.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function SubBar({ title, chip, tag, step }: { title: string; chip?: React.ReactNode; tag?: string; step: Step }) {
+  return (
+    <div className="hc-sub">
+      <h1 className="hc-title">{title}</h1>
+      {chip}
+      {tag && <span className="c-tag">{tag}</span>}
+      <Steps current={step} />
+    </div>
+  );
+}
+
+function Field({ label, hint, children, className = "" }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={`hc-field ${className}`}>
+      <span className="hc-label">{label}</span>
+      {children}
+      {hint && <span className="hc-hint">{hint}</span>}
+    </label>
+  );
+}
+
+function Check({ ok, warn = false, title, children, aside }: { ok: boolean; warn?: boolean; title: React.ReactNode; children?: React.ReactNode; aside?: React.ReactNode }) {
+  const kind = ok ? "ok" : warn ? "warn" : "bad";
+  return (
+    <div className={`hc-check ${kind}`}>
+      <span className="hc-check-i" aria-hidden>
+        {ok ? <CheckIcon size={15} /> : warn ? "!" : <CrossIcon size={13} colour="#fff" />}
+      </span>
+      <div className="hc-check-b">
+        <div className="hc-check-t">{title}</div>
+        {children && <div className="hc-check-d">{children}</div>}
+      </div>
+      {aside && <span className="hc-check-a">{aside}</span>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- set up (new show)
+
+interface Preview {
+  error?: string;
+  rows: { text: string; answer: string | null; problem: string | null }[];
+}
+
+/** Same checks the server runs on create (server/src/commit.ts), shown per question before sending. */
+function preview(json: string): Preview {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch (e) {
+    return { error: `Not valid JSON: ${(e as Error).message}`, rows: [] };
+  }
+  if (!Array.isArray(raw) || raw.length === 0) return { error: "Questions must be a non-empty array.", rows: [] };
+  return {
+    rows: raw.map((q) => {
+      const { text, choices, answer } = (q ?? {}) as { text?: unknown; choices?: unknown; answer?: unknown };
+      const t = typeof text === "string" ? text.trim() : "";
+      const okChoices = Array.isArray(choices) && choices.length >= 2 && choices.length <= 4 && choices.every((c) => typeof c === "string");
+      const okAnswer = okChoices && Number.isInteger(answer) && (answer as number) >= 0 && (answer as number) < (choices as string[]).length;
+      const problem = !t ? "text missing" : !okChoices ? "needs 2–4 string choices" : !okAnswer ? "bad answer index" : null;
+      return { text: t || "(no text)", answer: okAnswer ? (choices as string[])[answer as number] : null, problem };
+    }),
+  };
+}
+
 function Create({ token, onCreated }: { token: string; onCreated: (id: string) => void }) {
   const [title, setTitle] = useState("Clink! testnet show");
   const [prize, setPrize] = useState(10);
@@ -89,6 +190,9 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
   const [maxPlayers, setMax] = useState(40);
   const [json, setJson] = useState(JSON.stringify(ckbFiber.questions, null, 1));
   const [err, setErr] = useState("");
+  const pv = useMemo(() => preview(json), [json]);
+  const toFix = pv.rows.filter((r) => r.problem).length;
+  const nq = pv.rows.length;
 
   function loadSample(name: string) {
     const s = SAMPLES[name];
@@ -110,47 +214,117 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
   }
 
   return (
-    <div className="card wide">
-      <h2>New show</h2>
-      <p className="fine">
-        Creating the show publishes a commitment to the answer key: sha256(questions + answers + secret salt). The salt and key are revealed when the show ends, and the proof page checks them.
-      </p>
-      <div className="grid2">
-        <label>
-          Title <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <label>
-          Sample set
-          <select onChange={(e) => loadSample(e.target.value)} defaultValue="">
-            <option value="" disabled>
-              Load a sample…
-            </option>
-            {Object.keys(SAMPLES).map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Prize per right answer (CKB) <input type="number" min={1} value={prize} onChange={(e) => setPrize(Number(e.target.value))} />
-        </label>
-        <label>
-          Seconds per question <input type="number" min={5} max={60} value={secs} onChange={(e) => setSecs(Number(e.target.value))} />
-        </label>
-        <label>
-          Player cap <input type="number" min={1} max={200} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
-        </label>
+    <>
+      <SubBar title="New show" chip={<span className="hc-chip">Draft</span>} step="setup" />
+      <div className="hc-split">
+        <main className="hc-main">
+          <h2 className="hc-h serif">Set up the show</h2>
+          <Field label="Show title">
+            <input className="hc-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <div className="hc-grid">
+            <Field label="Sample set" hint="Fills the title, prize, timer and questions">
+              <select className="hc-input hc-select" onChange={(e) => loadSample(e.target.value)} defaultValue="">
+                <option value="" disabled>
+                  Load a sample…
+                </option>
+                {Object.keys(SAMPLES).map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Prize per right answer" hint="Everyone who gets it right is paid this">
+              <span className="hc-suffix">
+                <input className="hc-input" type="number" min={1} value={prize} onChange={(e) => setPrize(Number(e.target.value))} />
+                <span aria-hidden>CKB</span>
+              </span>
+            </Field>
+            <Field label="Seconds per question">
+              <input className="hc-input" type="number" min={5} max={60} value={secs} onChange={(e) => setSecs(Number(e.target.value))} />
+            </Field>
+            <Field label="Player cap">
+              <input className="hc-input" type="number" min={1} max={200} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
+            </Field>
+          </div>
+
+          <div className="hc-qhead">
+            <h3 className="hc-h3">Questions</h3>
+            <span className="hc-mute">{pv.error ? "can't read the JSON" : toFix ? `${nq - toFix} ready · ${toFix} to fix` : `${nq} ready`}</span>
+          </div>
+          {pv.error ? (
+            <p className="hc-err" role="alert">
+              {pv.error}
+            </p>
+          ) : (
+            <div className="hc-table" role="table" aria-label="Questions preview">
+              <div className="hc-tr hc-th" role="row">
+                <span role="columnheader">#</span>
+                <span role="columnheader">Question</span>
+                <span role="columnheader">Right answer</span>
+                <span role="columnheader">Check</span>
+              </div>
+              {pv.rows.map((r, i) => (
+                <div key={i} className={`hc-tr${r.problem ? " bad" : ""}`} role="row">
+                  <span role="cell" className="hc-mute">
+                    {i + 1}
+                  </span>
+                  <span role="cell" className="hc-ell">
+                    {r.text}
+                    {r.problem && <span className="hc-tr-err">Question {i + 1}: {r.problem}</span>}
+                  </span>
+                  <span role="cell" className="hc-ell hc-soft">
+                    {r.answer ?? "—"}
+                  </span>
+                  <span role="cell" className={r.problem ? "hc-st bad" : "hc-st ok"}>
+                    {r.problem ? <CrossIcon size={11} /> : <CheckIcon size={12} colour="currentColor" />}
+                    {r.problem ? "Fix" : "OK"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <label className="hc-field">
+            <span className="hc-label">Questions (JSON: text, choices[2–4], answer index)</span>
+            <textarea className="hc-input hc-code" rows={14} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} />
+          </label>
+        </main>
+
+        <aside className="hc-side">
+          <div className="hc-k">Most the show can pay out</div>
+          <div className="hc-sum">
+            <span>{nq} questions</span>
+            <span className="hc-mute">×</span>
+            <span>{ckb(Math.round(prize * 1e8))} CKB</span>
+            <span className="hc-mute">×</span>
+            <span>{maxPlayers} players</span>
+          </div>
+          <div className="hc-big serif tnum gold">
+            {ckb(Math.round(nq * prize * maxPlayers * 1e8))}
+            <span>CKB</span>
+          </div>
+          <p className="hc-p">If every player gets every question right. Each right answer pays {ckb(Math.round(prize * 1e8))} CKB about a second after the reveal.</p>
+          <div className="hc-rule" />
+          <div className="hc-k">The answer key</div>
+          <p className="hc-p">
+            Creating the show publishes a commitment to the answer key: sha256(questions + answers + secret salt). The salt and key are revealed when the show ends, and the proof page checks them.
+          </p>
+          <div className="hc-side-foot">
+            <button className="c-btn hc-wide" onClick={create}>
+              Create show and publish commitment
+            </button>
+            {err && (
+              <p className="hc-err" role="alert">
+                {err}
+              </p>
+            )}
+          </div>
+        </aside>
       </div>
-      <label>
-        Questions (JSON: text, choices[2–4], answer index)
-        <textarea rows={14} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} />
-      </label>
-      <button className="big" onClick={create}>
-        Create show and publish commitment
-      </button>
-      {err && <p className="err">{err}</p>}
-    </div>
+    </>
   );
 }
+
+// ---------------------------------------------------------------- control (ready check, live, wrap)
 
 interface Stats {
   joins: number;
@@ -165,13 +339,24 @@ interface Stats {
   cashedOut: number;
 }
 
+interface FeedItem {
+  q: number;
+  pubkey: string;
+  status: string;
+  latencyMs: number | null;
+  reason: string | null;
+}
+
 function Control({ id, token }: { id: string; token: string }) {
   const [st, setSt] = useState<StateMsg | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [feed, setFeed] = useState<string[]>([]);
+  const [feed, setFeed] = useState<FeedItem[]>([]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const live = useRef<Live | null>(null);
+  const clock = useServerClock(st?.serverTime);
+  const [, tick] = useState(0);
+  const counting = st?.show.phase === "question" && !!st.show.deadline;
 
   useEffect(() => {
     const l = new Live();
@@ -179,7 +364,7 @@ function Control({ id, token }: { id: string; token: string }) {
     l.on((m: Msg) => {
       if (m.t === "state") setSt(m as StateMsg);
       if (m.t === "payout" && (m.status === "success" || m.status === "abandoned" || m.status === "unknown"))
-        setFeed((f) => [`Q${m.q + 1} ${short(m.pubkey, 4)} ${m.status}${m.latencyMs ? ` in ${ms(m.latencyMs)}` : ""}${m.reason ? `: ${m.reason}` : ""}`, ...f].slice(0, 40));
+        setFeed((f) => [{ q: m.q, pubkey: m.pubkey, status: m.status, latencyMs: m.latencyMs ?? null, reason: m.reason ?? null }, ...f].slice(0, 40));
     });
     l.greet({ t: "watch", showId: id });
     const poll = setInterval(() => getJson<Stats>(`/api/host/shows/${id}/stats`, token).then(setStats).catch(() => {}), 3000);
@@ -189,6 +374,13 @@ function Control({ id, token }: { id: string; token: string }) {
       clearInterval(poll);
     };
   }, [id, token]);
+
+  // Redraw the countdown while a question is open.
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => tick((x) => x + 1), 250);
+    return () => clearInterval(t);
+  }, [counting]);
 
   async function act(a: "start" | "reveal" | "next" | "end") {
     if (a === "end" && !confirmEnd(st)) return;
@@ -203,86 +395,391 @@ function Control({ id, token }: { id: string; token: string }) {
     }
   }
 
-  if (!st) return <p className="card">Loading…</p>;
+  if (!st)
+    return (
+      <p className="hc-loading" role="status">
+        Loading…
+      </p>
+    );
   const s = st.show;
   const joinUrl = `${location.origin}/s/${s.id}`;
+  const proofUrl = `${location.origin}/proof/${s.id}`;
   const lastQ = s.currentQ + 1 >= s.total;
-  return (
-    <div className="control">
-      <div className="card wide">
-        <h2>
-          {s.title} <span className="pill">{s.status}</span> <span className="pill">{s.phase}</span>
-        </h2>
-        <p className="mono fine">commitment {s.commitment}</p>
-        <p>
-          Players: <b>{s.players}</b> joined, <b>{s.ready}</b> ready · prize {ckb(s.prize)} CKB · {s.questionSecs}s per question {!s.hubOk && <span className="err">· HUB UNREACHABLE</span>}
-        </p>
-        {s.escrow?.tranches > 0 && (
-          <p className="fine">
-            Sponsor escrow: {s.escrow.tranches} tranches, {ckb(s.escrow.total)} CKB · held {ckb(s.escrow.held)} ({s.escrow.heldCount}/{s.escrow.tranches}) · settled{" "}
-            {ckb(s.escrow.settled)} · refunded {ckb(s.escrow.refunded)}. Ending the show settles the tranches of questions that paid out and cancels the rest.
-          </p>
+  const step: Step = s.status === "lobby" ? "ready" : s.status === "running" ? "live" : "wrap";
+  const chip =
+    s.status === "lobby" ? (
+      <span className="hc-chip gold">● Lobby open</span>
+    ) : s.status === "running" ? (
+      <span className="hc-chip gold">
+        ● Live{s.currentQ >= 0 ? ` · Q${s.currentQ + 1} of ${s.total}` : ""}
+      </span>
+    ) : (
+      <span className="hc-chip ok">
+        <CheckIcon size={11} /> {s.status === "settled" ? "Settled" : "Show ended"}
+      </span>
+    );
+
+  const controls = (
+    <>
+      <div className="hc-actions">
+        {s.status === "lobby" && (
+          <button className="c-btn hc-primary" disabled={busy} onClick={() => act("start")}>
+            Start show
+          </button>
         )}
-        <p className="links">
-          <a href={joinUrl} target="_blank" rel="noreferrer">Player link</a> · <a href={`/screen/${s.id}`} target="_blank" rel="noreferrer">Big screen</a> · <a href={`/proof/${s.id}`} target="_blank" rel="noreferrer">Proof page</a>
-        </p>
-        <div className="row">
-          {s.status === "lobby" && (
-            <button className="big" disabled={busy} onClick={() => act("start")}>
-              Start show
-            </button>
-          )}
-          {s.status === "running" && (s.phase === "question" || s.phase === "locked") && (
-            <button className="big" disabled={busy} onClick={() => act("reveal")}>
-              Reveal Q{s.currentQ + 1} and pay winners
-            </button>
-          )}
-          {s.status === "running" && s.phase === "reveal" && (
-            <button className="big" disabled={busy} onClick={() => act("next")}>
-              {lastQ ? "Finish show" : `Next: Q${s.currentQ + 2}`}
-            </button>
-          )}
-          {(s.status === "running" || s.status === "lobby") && (
-            <button className="ghost" disabled={busy} onClick={() => act("end")}>
-              End now
-            </button>
-          )}
-        </div>
-        {err && <p className="err">{err}</p>}
-        {st.question && (
-          <div className="host-q">
-            <b>
-              Q{st.question.q + 1}: {st.question.text}
-            </b>{" "}
-            · {s.answered} answered
-            {st.reveal && <span> · answer: {st.question.choices[st.reveal.answer]} · split {st.reveal.counts.join(" / ")}</span>}
-          </div>
+        {s.status === "running" && (s.phase === "question" || s.phase === "locked") && (
+          <button className="c-btn hc-primary" disabled={busy} onClick={() => act("reveal")}>
+            Reveal Q{s.currentQ + 1} and pay winners
+          </button>
+        )}
+        {s.status === "running" && s.phase === "reveal" && (
+          <button className="c-btn hc-primary" disabled={busy} onClick={() => act("next")}>
+            {lastQ ? "Finish show" : `Next: Q${s.currentQ + 2}`}
+          </button>
+        )}
+        {(s.status === "running" || s.status === "lobby") && (
+          <button className="c-btn ghost hc-end" disabled={busy} onClick={() => act("end")}>
+            End now
+          </button>
         )}
       </div>
-      {stats && (
-        <div className="card wide">
-          <h3>Live metrics</h3>
-          <div className="stats">
-            <Stat k="Joined" v={stats.joins} />
-            <Stat k="Reached Ready" v={`${stats.reachedReady} (${pct(stats.readyShare)})`} />
-            <Stat k="Time to Ready p50/p95" v={`${ms(stats.timeToReadyMs.p50)} / ${ms(stats.timeToReadyMs.p95)}`} />
-            <Stat k="Payouts" v={`${stats.payouts.byStatus.success ?? 0}/${stats.payouts.total} (${pct(stats.payouts.successRate)})`} />
-            <Stat k="Payout latency p50/p95" v={`${ms(stats.payouts.latencyMs.p50)} / ${ms(stats.payouts.latencyMs.p95)}`} />
-            <Stat k="Retried / keysend" v={`${stats.payouts.retried} / ${stats.payouts.keysend}`} />
-            <Stat k="Cashed out" v={stats.cashedOut} />
-          </div>
-          <p className="fine">
-            Stages: {Object.entries(stats.stages).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"} · Devices:{" "}
-            {Object.entries(stats.devices).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"} · Payout states:{" "}
-            {Object.entries(stats.payouts.byStatus).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"}
-          </p>
+      {err && (
+        <p className="hc-err" role="alert">
+          {err}
+        </p>
+      )}
+    </>
+  );
+
+  const links = (
+    <nav className="hc-links" aria-label="Show pages">
+      <a href={joinUrl} target="_blank" rel="noreferrer">
+        Player link
+      </a>
+      <a href={`/screen/${s.id}`} target="_blank" rel="noreferrer">
+        Big screen
+      </a>
+      <a href={`/proof/${s.id}`} target="_blank" rel="noreferrer">
+        Proof page
+      </a>
+    </nav>
+  );
+
+  return (
+    <>
+      <SubBar title={s.title} chip={chip} tag={s.phase} step={step} />
+      {!s.hubOk && (
+        <div className="hc-banner" role="alert">
+          <WarnIcon size={18} />
+          <b>Hub unreachable</b>
+          <span>The payment hub isn't answering.</span>
         </div>
       )}
-      <div className="card wide">
-        <h3>Payout feed</h3>
-        <ul className="feed mono">{feed.length ? feed.map((f, i) => <li key={i}>{f}</li>) : <li className="fine">Nothing yet.</li>}</ul>
+      <div className="hc-split">
+        <main className="hc-main">
+          {s.status === "lobby" && <ReadyCheck s={s} />}
+          {s.status === "running" && <LiveQuestion st={st} left={counting && s.deadline ? s.deadline - clock() : null} />}
+          {(s.status === "ended" || s.status === "settled") && <Wrap s={s} stats={stats} />}
+
+          {controls}
+          {s.status === "running" && <Progress s={s} />}
+
+          {s.status === "lobby" && (
+            <p className="hc-p hc-mute">
+              {ckb(s.prize)} CKB per right answer · {s.questionSecs}s per question · up to {s.maxPlayers} players
+            </p>
+          )}
+          {stats && <Metrics stats={stats} />}
+        </main>
+
+        <aside className="hc-side">
+          {s.status === "lobby" && (
+            <>
+              <div className="hc-k">In the lobby</div>
+              <div className="hc-duo">
+                <div>
+                  <div className="hc-big serif tnum">{s.players}</div>
+                  <div className="hc-mute hc-small">joined</div>
+                </div>
+                <div>
+                  <div className="hc-big serif tnum gold">{s.ready}</div>
+                  <div className="hc-mute hc-small">ready to win</div>
+                </div>
+              </div>
+              {s.players > s.ready && <p className="hc-p">{s.players - s.ready} still getting ready.</p>}
+              {links}
+            </>
+          )}
+          {(s.status === "ended" || s.status === "settled") && (
+            <>
+              <div className="hc-k">Share the receipts</div>
+              <div className="hc-paper">
+                <div className="hc-paper-k">Proof page, public</div>
+                <div className="hc-paper-url">{proofUrl.replace(/^https?:\/\//, "")}</div>
+                <div className="hc-paper-k">Answer key, commitment and every payment.</div>
+              </div>
+              <div className="hc-actions">
+                <CopyButton text={proofUrl} />
+                <a className="c-btn ghost sm" href={`/proof/${s.id}`} target="_blank" rel="noreferrer">
+                  Open
+                </a>
+              </div>
+              <div className="hc-rule" />
+              {links}
+            </>
+          )}
+          {s.status === "running" && links}
+          <Payouts stats={stats} feed={feed} />
+        </aside>
       </div>
+    </>
+  );
+}
+
+function ReadyCheck({ s }: { s: ShowState }) {
+  const e = s.escrow;
+  const held = e ? e.held + e.settled : 0;
+  return (
+    <>
+      <h2 className="hc-h serif">Ready check</h2>
+      <div className="hc-checks">
+        <Check ok title={`${s.total} questions, answer key committed`} aside={<span className="mono">{short(s.commitment, 4)}</span>}>
+          <span className="mono hc-break">commitment {s.commitment}</span>
+        </Check>
+        {e?.tranches > 0 ? (
+          <Check ok={e.locked} warn title={e.locked ? `Prize pool locked · ${ckb(held)} CKB` : held > 0 ? `Prize pool locking · ${ckb(held)} / ${ckb(e.total)} CKB` : "Prize pool not funded yet"}>
+            Sponsor escrow: {e.tranches} tranches, {ckb(e.total)} CKB · held {ckb(e.held)} ({e.heldCount}/{e.tranches}) · settled {ckb(e.settled)} · refunded {ckb(e.refunded)}. Ending the show settles the
+            tranches of questions that paid out and cancels the rest.
+          </Check>
+        ) : (
+          <Check ok={false} warn title="No sponsor escrow">
+            No hold invoices for this show.
+          </Check>
+        )}
+        <Check ok={s.hubOk} title={s.hubOk ? "Payment hub reachable" : "Payment hub unreachable"} />
+      </div>
+    </>
+  );
+}
+
+function LiveQuestion({ st, left }: { st: StateMsg; left: number | null }) {
+  const s = st.show;
+  const q = st.question;
+  const r = st.reveal;
+  if (!q)
+    return (
+      <div className="hc-qcard">
+        <p className="hc-p">Waiting for the next question.</p>
+      </div>
+    );
+  const secs = left != null ? Math.max(0, Math.ceil(left / 1000)) : 0;
+  const frac = left != null && s.questionSecs > 0 ? Math.max(0, Math.min(1, left / 1000 / s.questionSecs)) : 0;
+  const total = r ? r.counts.reduce((a, b) => a + b, 0) : 0;
+  const max = r ? Math.max(1, ...r.counts) : 1;
+  return (
+    <section className="hc-qcard" aria-label={`Question ${q.q + 1}`}>
+      <div className="hc-qtop">
+        <b>
+          Question {q.q + 1} of {s.total}
+        </b>
+        {r && <span className="hc-mute">Answer: {q.choices[r.answer]}</span>}
+        <span className="hc-qtimer">
+          {s.phase === "question" && left != null ? (
+            <>
+              <span className="hc-ring" style={{ "--p": `${frac * 100}%` } as React.CSSProperties}>
+                <span className="tnum">{secs}</span>
+              </span>
+              seconds left
+            </>
+          ) : s.phase === "locked" ? (
+            "Answers locked"
+          ) : s.phase === "reveal" ? (
+            "Revealed"
+          ) : null}
+        </span>
+      </div>
+      <h2 className="hc-qtext serif">{q.text}</h2>
+      <div className="hc-meter">
+        <span className="hc-track">
+          <span style={{ width: `${s.players ? Math.min(100, (100 * s.answered) / s.players) : 0}%` }} />
+        </span>
+        <span className="hc-small tnum">
+          <b>
+            {s.answered} of {s.players}
+          </b>{" "}
+          answered
+        </span>
+      </div>
+      <div className="hc-split-bars">
+        {q.choices.map((c, i) => {
+          const right = r?.answer === i;
+          return (
+            <div key={i} className={`hc-sb${right ? " right" : ""}`}>
+              <Shape i={i} size={13} />
+              <span className="hc-ell">
+                {c}
+                {right && " ✓"}
+              </span>
+              <span className="hc-track">{r && <span style={{ width: `${(100 * r.counts[i]) / max}%` }} />}</span>
+              <span className="tnum hc-sb-n" title={r ? `${r.counts[i]} answers` : undefined}>
+                {r ? `${total ? Math.round((100 * r.counts[i]) / total) : 0}%` : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {r && <p className="hc-small hc-mute">Split {r.counts.join(" / ")}</p>}
+    </section>
+  );
+}
+
+function Progress({ s }: { s: ShowState }) {
+  return (
+    <div className="hc-prog" role="group" aria-label={`Question ${s.currentQ + 1} of ${s.total}`}>
+      {Array.from({ length: s.total }, (_, i) => {
+        const done = i < s.currentQ || (i === s.currentQ && s.phase === "reveal");
+        const now = i === s.currentQ && !done;
+        return (
+          <span key={i} className={done ? "done" : now ? "now" : ""} aria-hidden>
+            {done ? <CheckIcon size={12} /> : i + 1}
+          </span>
+        );
+      })}
     </div>
+  );
+}
+
+function Wrap({ s, stats }: { s: ShowState; stats: Stats | null }) {
+  const paid = stats?.payouts.byStatus.success ?? 0;
+  const notPaid = stats ? stats.payouts.total - paid : 0;
+  const e = s.escrow;
+  return (
+    <>
+      <h2 className="hc-h hc-h-xl serif">
+        That's the show. <i>Nicely run.</i>
+      </h2>
+      {stats && (
+        <div className="hc-tiles">
+          <div>
+            <div className="hc-tile-v gold tnum">{ckb(paid * s.prize)}</div>
+            <div className="hc-tile-k">CKB paid to players</div>
+          </div>
+          <div>
+            <div className="hc-tile-v tnum">{paid}</div>
+            <div className="hc-tile-k">payouts confirmed</div>
+          </div>
+          <div>
+            <div className="hc-tile-v tnum">{s.players}</div>
+            <div className="hc-tile-k">players</div>
+          </div>
+          <div>
+            <div className="hc-tile-v tnum">{ms(stats.payouts.latencyMs.p50)}</div>
+            <div className="hc-tile-k">median payout</div>
+          </div>
+        </div>
+      )}
+      <div className="hc-checks">
+        <Check ok title="Answer key revealed" aside={<span className="mono">{short(s.commitment, 4)}</span>}>
+          The proof page checks it against the commitment published when the show was created.
+        </Check>
+        {stats && (
+          <Check ok={notPaid === 0} warn title={notPaid === 0 ? "Every payout confirmed" : `${notPaid} of ${stats.payouts.total} payouts not confirmed`}>
+            {Object.entries(stats.payouts.byStatus)
+              .map(([k, v]) => `${k} ${v}`)
+              .join(" · ") || "No payouts"}
+          </Check>
+        )}
+        {e?.tranches > 0 && (
+          <Check ok={e.held === 0} warn title={`Escrow: ${ckb(e.settled)} CKB settled · ${ckb(e.refunded)} CKB refunded`}>
+            {e.tranches} tranches, {ckb(e.total)} CKB · held {ckb(e.held)} ({e.heldCount}/{e.tranches}). Ending the show settles the tranches of questions that paid out and cancels the rest.
+          </Check>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Metrics({ stats }: { stats: Stats }) {
+  return (
+    <section className="hc-card" aria-label="Live metrics">
+      <h3 className="hc-h3">Live metrics</h3>
+      <div className="hc-stats">
+        <Stat k="Joined" v={stats.joins} />
+        <Stat k="Reached Ready" v={`${stats.reachedReady} (${pct(stats.readyShare)})`} />
+        <Stat k="Time to Ready p50/p95" v={`${ms(stats.timeToReadyMs.p50)} / ${ms(stats.timeToReadyMs.p95)}`} />
+        <Stat k="Payouts" v={`${stats.payouts.byStatus.success ?? 0}/${stats.payouts.total} (${pct(stats.payouts.successRate)})`} />
+        <Stat k="Payout latency p50/p95" v={`${ms(stats.payouts.latencyMs.p50)} / ${ms(stats.payouts.latencyMs.p95)}`} />
+        <Stat k="Retried / keysend" v={`${stats.payouts.retried} / ${stats.payouts.keysend}`} />
+        <Stat k="Cashed out" v={stats.cashedOut} />
+      </div>
+      <p className="hc-small hc-mute">
+        Stages: {Object.entries(stats.stages).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"} · Devices:{" "}
+        {Object.entries(stats.devices).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"} · Payout states:{" "}
+        {Object.entries(stats.payouts.byStatus).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"}
+      </p>
+    </section>
+  );
+}
+
+function Payouts({ stats, feed }: { stats: Stats | null; feed: FeedItem[] }) {
+  return (
+    <section className="hc-pay" aria-label="Payout feed">
+      {stats && (
+        <div className="hc-pay-stats">
+          <div>
+            <div className="hc-pay-v gold tnum">{ms(stats.payouts.latencyMs.p50)}</div>
+            <div className="hc-pay-k">median payout</div>
+          </div>
+          <div>
+            <div className="hc-pay-v tnum">{ms(stats.payouts.latencyMs.p95)}</div>
+            <div className="hc-pay-k">p95</div>
+          </div>
+          <div>
+            <div className="hc-pay-v tnum">
+              {stats.payouts.byStatus.success ?? 0}/{stats.payouts.total}
+            </div>
+            <div className="hc-pay-k">paid</div>
+          </div>
+        </div>
+      )}
+      <h3 className="hc-pay-h">Payout feed</h3>
+      <ul className="hc-feed">
+        {feed.length ? (
+          feed.map((f, i) => (
+            <li key={i}>
+              <span className="hc-feed-coin" style={{ background: coinColour(f.pubkey) }} aria-hidden />
+              <span className="mono hc-ell">{short(f.pubkey, 4)}</span>
+              <span className="hc-mute">Q{f.q + 1}</span>
+              <span className="mono tnum hc-feed-ms">{f.latencyMs ? ms(f.latencyMs) : "—"}</span>
+              <span className={`hc-st ${f.status === "success" ? "ok" : "bad"}`}>
+                {f.status === "success" ? <CheckIcon size={12} colour="currentColor" /> : <WarnIcon size={13} colour="currentColor" />}
+                {f.status === "success" ? "Paid" : f.status}
+              </span>
+              {f.reason && <span className="hc-feed-why">{f.reason}</span>}
+            </li>
+          ))
+        ) : (
+          <li className="hc-mute">Nothing yet.</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState<"" | "ok" | "fail">("");
+  return (
+    <button
+      className="c-btn sm"
+      onClick={() =>
+        navigator.clipboard
+          ?.writeText(text)
+          .then(() => setDone("ok"))
+          .catch(() => setDone("fail")) ?? setDone("fail")
+      }
+    >
+      <span aria-live="polite">{done === "ok" ? "Copied" : done === "fail" ? "Copy failed" : "Copy link"}</span>
+    </button>
   );
 }
 
@@ -298,6 +795,7 @@ function confirmEnd(st: StateMsg | null) {
 function alertInline(msg: string) {
   const el = document.createElement("div");
   el.className = "notice";
+  el.setAttribute("role", "alert");
   el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 4000);
@@ -305,9 +803,9 @@ function alertInline(msg: string) {
 
 function Stat({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="stat">
-      <div className="stat-v">{v}</div>
-      <div className="stat-k">{k}</div>
+    <div className="hc-stat">
+      <div className="hc-stat-v">{v}</div>
+      <div className="hc-stat-k">{k}</div>
     </div>
   );
 }
