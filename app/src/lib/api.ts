@@ -41,6 +41,8 @@ export interface ShowState {
   ready: number;
   answered: number;
   maxPlayers: number;
+  /** Scheduled start (UTC ms) for the countdown, or null. The host still starts the show by hand. */
+  startsAt: number | null;
   hubOk: boolean;
   escrow: EscrowSummary;
 }
@@ -54,10 +56,55 @@ export interface EscrowSummary {
   heldCount: number;
   locked: boolean;
 }
+/** A player as the room sees them: display name and a short coin key (colour only, not the pubkey). */
+export interface Person {
+  name: string;
+  k: string;
+}
+/** The most recent joiners (newest first, capped) and how many are in. */
+export interface Roster {
+  total: number;
+  people: Person[];
+}
 export interface StateMsg {
   t: "state";
   serverTime: number;
   show: ShowState;
   question: { q: number; text: string; choices: string[] } | null;
-  reveal: { q: number; answer: number; counts: number[] } | null;
+  /** winners: the first few who got it right */
+  reveal: { q: number; answer: number; counts: number[]; winners?: Person[] } | null;
+  /** In the lobby and on a client's first state only; keep the last one seen. */
+  roster?: Roster;
+}
+/** Keep the last roster when a state broadcast leaves it out. */
+export const withRoster = (next: StateMsg, prev: StateMsg | null): StateMsg => (next.roster || !prev?.roster ? next : { ...next, roster: prev.roster });
+
+/** Between rounds: the top of the room after question `afterQ` (score = CKB won, in shannons). */
+export interface BoardRow {
+  rank: number;
+  name: string;
+  k: string;
+  won: number;
+  correct: number;
+  avgMs: number | null;
+}
+export interface BoardMsg {
+  t: "leaderboard";
+  showId: string;
+  afterQ: number;
+  top: BoardRow[];
+  ranked: number;
+  paid: { amount: number; count: number };
+}
+/** This player's own place after question `afterQ`; rank null = no right answer yet. */
+export interface MyRankMsg {
+  t: "my_rank";
+  showId: string;
+  afterQ: number;
+  rank: number | null;
+  prevRank: number | null;
+  won: number;
+  correct: number;
+  streak: number;
+  ranked: number;
 }
