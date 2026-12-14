@@ -15,6 +15,8 @@ import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
 import { checkInvoice } from "./invoices.ts";
 import { escrowInvoices, escrowProof, onEscrowChange, setupEscrow, startEscrow } from "./escrow.ts";
+import { hostReport } from "./reports.ts";
+import { hubPeerStatus } from "./hubPeer.ts";
 
 const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000 });
 await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
@@ -66,7 +68,14 @@ app.get("/api/config", async () => ({
   channel: config.channelShannons,
   oneWay: config.oneWay,
   explorer: "https://testnet.explorer.nervos.org",
+  // The hub's channel-accept settings (shannons, from its node_info; null = not reported). The
+  // sponsor's in-browser wallet sizes its channel to the hub with these (app/src/sponsor/funding.ts).
+  hubAcceptMin: hubState.acceptMin,
+  hubAcceptFunding: hubState.acceptFunding,
 }));
+
+// Whether the hub sees a (non-player) node right now: the sponsor's browser wallet relinks on "false".
+app.get<{ Params: { pubkey: string } }>("/api/hub/peer/:pubkey", async (req) => hubPeerStatus(req.params.pubkey));
 
 app.get("/api/health", async () => ({ hubOk: hubState.ok, hubError: hubState.error, hubPeers: hubState.peers.size, updatedAt: hubState.updatedAt }));
 
@@ -151,6 +160,13 @@ for (const action of ["start", "reveal", "next", "end"] as const) {
 app.get<{ Params: { id: string } }>("/api/host/shows/:id/stats", async (req) => {
   requireHost(req);
   return showStats(mustShow(req.params.id).id);
+});
+
+// Rows for the host console's CSV downloads and show report (names and per-player totals).
+app.get<{ Params: { id: string } }>("/api/host/shows/:id/report", async (req) => {
+  requireHost(req);
+  const s = mustShow(req.params.id);
+  return { showId: s.id, generatedAt: Date.now(), ...hostReport(s.id) };
 });
 
 app.get("/api/host/treasury", async (req) => {

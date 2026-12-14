@@ -11,7 +11,20 @@ export const hubState = {
   updatedAt: 0,
   ok: false,
   error: "" as string,
+  /**
+   * The hub's channel-accept settings from node_info (shannons; null = not reported). A sponsor who
+   * opens a channel from the browser needs them: fnn auto-accepts an inbound open when the opener's
+   * funding minus the opener's reserve is >= acceptMin (docs/ARCHITECTURE.md §5).
+   */
+  acceptMin: null as number | null,
+  acceptFunding: null as number | null,
 };
+
+/** node_info's auto-accept fields (hex u64) as shannons; null when missing or malformed. */
+export function acceptSettings(info: { open_channel_auto_accept_min_ckb_funding_amount?: string; auto_accept_channel_ckb_funding_amount?: string }) {
+  const num = (h: string | undefined) => (typeof h === "string" && /^0x[0-9a-f]+$/i.test(h) ? Number(BigInt(h)) : null);
+  return { acceptMin: num(info.open_channel_auto_accept_min_ckb_funding_amount), acceptFunding: num(info.auto_accept_channel_ckb_funding_amount) };
+}
 
 export function readyChannel(pubkey: string): Channel | undefined {
   return hubState.channels.get(pubkey)?.find((c) => c.state.state_name === "ChannelReady");
@@ -47,7 +60,9 @@ export async function refreshHubState() {
 }
 
 export async function startHubState() {
-  hubState.pubkey = (await hub.nodeInfo()).pubkey;
+  const info = await hub.nodeInfo();
+  hubState.pubkey = info.pubkey;
+  Object.assign(hubState, acceptSettings(info));
   await refreshHubState();
   setInterval(refreshHubState, 2000).unref();
 }

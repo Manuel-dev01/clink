@@ -1,6 +1,7 @@
-// Sponsor view, /sponsor/:showId. Read-only: follows the prize pool a sponsor locked in hold invoices
-// (server/src/escrow.ts) through the show. Paying happens on the sponsor's own Fiber node
-// (scripts/sponsor-pay.ts); this page never asks for a wallet or a key.
+// Sponsor view, /sponsor/:showId. Follows the prize pool a sponsor locked in hold invoices
+// (server/src/escrow.ts) through the show, read-only. Paying happens on the sponsor's own Fiber node
+// (scripts/sponsor-pay.ts), or, opt-in, from a wallet this page runs in the browser (SponsorWallet.tsx,
+// loaded only when the sponsor asks for it). The page never asks for, shows or sends a key.
 // Data: the public proof (/api/shows/:id/proof), the public show state (/api/shows/:id) and /api/config.
 import { useEffect, useMemo, useState } from "react";
 import { getJson, type AppConfig, type StateMsg } from "../lib/api";
@@ -21,6 +22,7 @@ import {
   type Seg,
   type Tranche,
 } from "../proof/paper";
+import { SponsorWallet } from "./SponsorWallet";
 
 type Phase = "none" | "fund" | "live" | "wrap";
 
@@ -150,10 +152,12 @@ export function SponsorApp({ showId }: { showId: string }) {
 
       {phase === "fund" && esc.some((t) => t.status === "open" || t.status === "creating") && <HowToFund p={p} cfg={cfg} />}
 
+      {phase !== "none" && <SponsorWallet p={p} cfg={cfg} phase={phase} />}
+
       {esc.length > 0 && <Terms p={p} />}
 
       <footer className="pf-foot pf-pad">
-        <span>Read-only. Testnet CKB: no money value, but the holds, settles and refunds are real Fiber payments.</span>
+        <span>Read-only unless you fund from this browser. Testnet CKB: no money value, but the holds, settles and refunds are real Fiber payments.</span>
         <span className="pf-foot-end">
           <a href={`/proof/${s.id}`}>Full proof page</a>
           {err && <span>Last refresh failed: {err}</span>}

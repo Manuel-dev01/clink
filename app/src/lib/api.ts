@@ -6,6 +6,9 @@ export interface AppConfig {
   channel: number;
   oneWay: boolean;
   explorer: string;
+  /** The hub's node_info auto-accept settings, shannons (null: not reported). Used by the sponsor's browser wallet. */
+  hubAcceptMin?: number | null;
+  hubAcceptFunding?: number | null;
 }
 
 export async function getJson<T>(path: string, token?: string): Promise<T> {
