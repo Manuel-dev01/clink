@@ -9,12 +9,15 @@ import { eventsFor, logEvent } from "./events.ts";
 import { hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
 import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
-import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, ShowError, start, type ShowRow } from "./show.ts";
+import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
 import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
 import { checkInvoice } from "./invoices.ts";
 import { escrowInvoices, escrowProof, onEscrowChange, setupEscrow, startEscrow } from "./escrow.ts";
+import { coinKey, sanitizeName } from "./roster.ts";
+import { sendLeaderboard, standings } from "./leaderboard.ts";
+import { cheer, CheerError } from "./cheers.ts";
 
 const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000 });
 await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
@@ -50,7 +53,7 @@ function mustShow(id: string): ShowRow {
 }
 
 app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
-  const code = err instanceof ShowError ? 409 : (err.statusCode ?? 500);
+  const code = err instanceof ShowError || err instanceof CheerError ? 409 : (err.statusCode ?? 500);
   if (code >= 500) app.log.error(err);
   reply.code(code).send({ error: err.message });
 });
@@ -70,7 +73,7 @@ app.get("/api/config", async () => ({
 
 app.get("/api/health", async () => ({ hubOk: hubState.ok, hubError: hubState.error, hubPeers: hubState.peers.size, updatedAt: hubState.updatedAt }));
 
-app.get<{ Params: { id: string } }>("/api/shows/:id", async (req) => publicState(mustShow(req.params.id)));
+app.get<{ Params: { id: string } }>("/api/shows/:id", async (req) => publicState(mustShow(req.params.id), { withRoster: true }));
 
 app.get<{ Params: { id: string } }>("/api/shows/:id/proof", async (req) => {
   const s = mustShow(req.params.id);
@@ -110,16 +113,12 @@ app.get<{ Params: { id: string } }>("/api/shows/:id/escrow", async (req) => {
 
 app.get<{ Params: { id: string } }>("/api/shows/:id/leaderboard", async (req) => {
   const s = mustShow(req.params.id);
-  // Display names only (chosen by players for the big screen); ties go to the faster total answer time.
-  return db
-    .prepare(
-      `SELECT p.name, SUM(a.correct) AS correct,
-              COALESCE((SELECT SUM(amount) FROM payouts po WHERE po.show_id = a.show_id AND po.pubkey = a.pubkey AND po.status = 'success'), 0) AS won,
-              SUM(CASE WHEN a.correct = 1 THEN a.received_at - (SELECT ts FROM events e WHERE e.show_id = a.show_id AND e.type = 'question_started' AND json_extract(e.data, '$.q') = a.q) ELSE 0 END) AS speed
-       FROM answers a JOIN players p ON p.pubkey = a.pubkey
-       WHERE a.show_id = ? GROUP BY a.pubkey HAVING correct > 0 ORDER BY correct DESC, speed ASC LIMIT 10`,
-    )
-    .all(s.id);
+  // Display names only (chosen by players for the big screen). Same ranking as the live board
+  // (leaderboard.ts): CKB won, then right answers, then the faster total answer time.
+  return standings(s.id)
+    .filter((x) => x.rank != null)
+    .slice(0, 10)
+    .map((x) => ({ rank: x.rank, name: sanitizeName(x.name), k: coinKey(x.pubkey), correct: x.correct, won: x.won, speed: x.speed }));
 });
 
 // ---------------------------------------------------------------- host API
@@ -129,7 +128,7 @@ app.get("/api/host/shows", async (req) => {
   return (db.prepare("SELECT id FROM shows ORDER BY created_at DESC LIMIT 50").all() as { id: string }[]).map((r) => publicState(getShow(r.id)!).show);
 });
 
-app.post<{ Body: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number } }>("/api/host/shows", async (req) => {
+app.post<{ Body: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number; startsAt?: unknown } }>("/api/host/shows", async (req) => {
   requireHost(req);
   const s = createShow(req.body);
   await setupEscrow(s, (JSON.parse(s.questions_json) as unknown[]).length);
@@ -148,6 +147,14 @@ for (const action of ["start", "reveal", "next", "end"] as const) {
   });
 }
 
+// Set or clear the scheduled start (lobby only): {startsAt: epoch ms | ISO time with zone | null}.
+// The countdown is for the room; the show still starts only when the host presses Start.
+app.post<{ Params: { id: string }; Body: { startsAt?: unknown } }>("/api/host/shows/:id/schedule", async (req) => {
+  requireHost(req);
+  mustShow(req.params.id);
+  return publicState(schedule(req.params.id, req.body?.startsAt ?? null));
+});
+
 app.get<{ Params: { id: string } }>("/api/host/shows/:id/stats", async (req) => {
   requireHost(req);
   return showStats(mustShow(req.params.id).id);
@@ -162,9 +169,10 @@ app.get("/api/host/treasury", async (req) => {
 // ---------------------------------------------------------------- WebSocket protocol
 //
 // client → server: hello{showId,pubkey,address,name} | watch{showId} | answer{q,choice,invoice}
-//                  | invoice_for{payoutId,invoice} | visibility{visible} | cashout_started | ping
-// server → client: state, grant_sent, channel_status, question, reveal, payout, request_invoice,
-//                  show_end, answer_ok, hub_peer{connected}, hub_ok{ok}, error, pong
+//                  | invoice_for{payoutId,invoice} | visibility{visible} | cashout_started | cheer{q} | ping
+// server → client: state, me{name,k}, grant_sent, channel_status, question, reveal, payout, request_invoice,
+//                  show_end, answer_ok, hub_peer{connected}, hub_ok{ok}, leaderboard, my_rank,
+//                  cheer{name,k,q}, cheer_ok{q}, error, pong
 
 app.register(async (f) => {
   f.get("/ws", { websocket: true }, (socket, req) => {
@@ -194,14 +202,16 @@ app.register(async (f) => {
             if (showId) registry.unwatchShow(showId, sink);
             showId = s.id;
             registry.watchShow(s.id, sink);
-            return sink.send(publicState(s));
+            sink.send(publicState(s, { withRoster: true }));
+            sendLeaderboard(sink, s.id);
+            return;
           }
 
           case "hello": {
             const pk = String(msg.pubkey ?? "");
             if (!/^0[23][0-9a-f]{64}$/i.test(pk.replace(/^0x/, ""))) throw new Error("bad pubkey");
             if (!/^ckt1[0-9a-z]{40,120}$/.test(String(msg.address ?? ""))) throw new Error("bad testnet address");
-            const name = String(msg.name ?? "").trim().slice(0, 24) || "player";
+            const name = sanitizeName(msg.name);
             upsertPlayer(pk, String(msg.address), name, ua);
             const s = join(String(msg.showId), pk, ua);
             if (pubkey && pubkey !== pk) registry.removePlayer(pubkey, sink);
@@ -209,7 +219,8 @@ app.register(async (f) => {
             showId = s.id;
             registry.addPlayer(pk, sink);
             registry.watchShow(s.id, sink);
-            sink.send(publicState(s));
+            sink.send(publicState(s, { withRoster: true }));
+            sink.send({ t: "me", name, k: coinKey(pk) });
             // This player's answers and payouts in this show (reconnect / refresh), right after the
             // state and before the onboarding check (which may wait on a CKB RPC): otherwise a
             // returning player briefly sees "No answer this time". `replay` so the app shows payouts
@@ -218,6 +229,7 @@ app.register(async (f) => {
             sink.send({ t: "my_answers", answers: mine });
             for (const po of payoutsFor(s.id).filter((x) => x.pubkey === pk))
               sink.send({ t: "payout", replay: true, payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
+            sendLeaderboard(sink, s.id, pk);
             sink.send({ t: "hub_peer", connected: hubState.peers.has(pk) });
             const p = await onboard(pk);
             sink.send(channelStatusMsg(p));
@@ -245,6 +257,12 @@ app.register(async (f) => {
             // The page went to the background or came back. Payouts wait while it's hidden (payouts.ts).
             registry.setVisible(sink, msg.visible !== false);
             return;
+          }
+
+          case "cheer": {
+            if (!pubkey || !showId) throw new Error("say hello first");
+            const c = cheer(showId, pubkey, Number(msg.q));
+            return sink.send({ t: "cheer_ok", q: c.q });
           }
 
           case "cashout_started": {

@@ -1,0 +1,191 @@
+// Live-show extras: roster names, scheduled start, leaderboard ranking, cheers. In-memory DB, no node.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+process.env.DB_PATH = ":memory:";
+const { db } = await import("./db.ts");
+const { coinKey, roster, sanitizeName, ROSTER_CAP } = await import("./roster.ts");
+const { createShow, getShow, parseStartsAt, publicState, schedule, ShowError, MAX_SCHEDULE_AHEAD_MS } = await import("./show.ts");
+const { boardMsg, lastRevealed, standings, streaks } = await import("./leaderboard.ts");
+const { cheer, CheerError, CheerLimiter } = await import("./cheers.ts");
+
+const QS = [
+  { text: "a?", choices: ["x", "y"], answer: 0 },
+  { text: "b?", choices: ["x", "y"], answer: 1 },
+  { text: "c?", choices: ["x", "y"], answer: 0 },
+];
+const pk = (i: number) => "02" + i.toString(16).padStart(64, "0");
+
+function addPlayer(showId: string, i: number, name: string, joinedAt = i) {
+  db.prepare("INSERT OR IGNORE INTO players (pubkey, address, name, first_seen, last_seen) VALUES (?, 'ckt1x', ?, 0, 0)").run(pk(i), name);
+  db.prepare("INSERT INTO show_players (show_id, pubkey, joined_at) VALUES (?, ?, ?)").run(showId, pk(i), joinedAt);
+}
+
+// ---------------------------------------------------------------- names and roster
+
+test("sanitizeName trims, strips control and bidi characters, caps at 24 code points", () => {
+  assert.equal(sanitizeName("  Ada  "), "Ada");
+  assert.equal(sanitizeName("A\u0000d\u0007a\u202e"), "Ada");
+  assert.equal(sanitizeName("Line\nbreak\ttab"), "Line break tab");
+  assert.equal(sanitizeName("x".repeat(40)), "x".repeat(24));
+  assert.equal(Array.from(sanitizeName("🥂".repeat(30))).length, 24); // no split surrogate pairs
+  assert.equal(sanitizeName("\u200b\u0001 "), "player");
+  assert.equal(sanitizeName(undefined), "player");
+  assert.equal(sanitizeName("<b>hi</b>"), "<b>hi</b>"); // rendered as text by React, not stripped
+});
+
+test("coin key: 8 hex chars, stable, not the pubkey", () => {
+  const k = coinKey(pk(1));
+  assert.match(k, /^[0-9a-f]{8}$/);
+  assert.equal(coinKey(pk(1)), k);
+  assert.equal(coinKey("0x" + pk(1).toUpperCase()), k);
+  assert.notEqual(coinKey(pk(2)), k);
+  assert.ok(!pk(1).includes(k));
+});
+
+test("roster: newest first, capped, with the total; names sanitized", () => {
+  const s = createShow({ title: "Roster", questions: QS, maxPlayers: 200 });
+  for (let i = 1; i <= ROSTER_CAP + 15; i++) addPlayer(s.id, 1000 + i, i === ROSTER_CAP + 15 ? " Last\u0007one " : `P${i}`);
+  const r = roster(s.id);
+  assert.equal(r.total, ROSTER_CAP + 15);
+  assert.equal(r.people.length, ROSTER_CAP);
+  assert.deepEqual(r.people[0], { name: "Lastone", k: coinKey(pk(1000 + ROSTER_CAP + 15)) });
+  assert.equal(r.people[1].name, `P${ROSTER_CAP + 14}`);
+  assert.equal(roster(s.id, 3).people.length, 3);
+  // In the lobby the public state carries it; nothing in it identifies a pubkey.
+  const st = publicState(getShow(s.id)!);
+  assert.equal(st.roster?.total, ROSTER_CAP + 15);
+  assert.ok(!JSON.stringify(st.roster).includes(pk(1001).slice(2, 20)));
+});
+
+test("roster stays out of broadcasts once the show runs, unless asked for", () => {
+  const s = createShow({ title: "Running", questions: QS });
+  addPlayer(s.id, 2001, "Ada");
+  db.prepare("UPDATE shows SET status = 'running', phase = 'question', current_q = 0 WHERE id = ?").run(s.id);
+  const row = getShow(s.id)!;
+  assert.equal(publicState(row).roster, undefined);
+  assert.equal(publicState(row, { withRoster: true }).roster?.people[0].name, "Ada");
+});
+
+// ---------------------------------------------------------------- scheduled start
+
+test("parseStartsAt: optional, epoch ms or zoned ISO, not past, at most 30 days ahead", () => {
+  const t = Date.UTC(2026, 11, 14, 12, 0, 0);
+  assert.equal(parseStartsAt(undefined, t), null);
+  assert.equal(parseStartsAt(null, t), null);
+  assert.equal(parseStartsAt("", t), null);
+  assert.equal(parseStartsAt(t + 5 * 60_000, t), t + 5 * 60_000);
+  assert.equal(parseStartsAt(String(t + 60_000), t), t + 60_000);
+  assert.equal(parseStartsAt("2026-12-14T12:30:00Z", t), Date.UTC(2026, 11, 14, 12, 30));
+  assert.equal(parseStartsAt("2026-12-14T13:30:00+01:00", t), Date.UTC(2026, 11, 14, 12, 30));
+  assert.equal(parseStartsAt(t - 30_000, t), t - 30_000); // clock-skew slack
+  assert.throws(() => parseStartsAt(t - 5 * 60_000, t), /past/);
+  assert.throws(() => parseStartsAt(t + MAX_SCHEDULE_AHEAD_MS + 1, t), /30 days/);
+  assert.throws(() => parseStartsAt("2026-12-14T12:30:00", t), ShowError); // no zone: ambiguous
+  assert.throws(() => parseStartsAt("tomorrow", t), ShowError);
+  assert.throws(() => parseStartsAt(t + 0.5, t), ShowError);
+  assert.throws(() => parseStartsAt(NaN, t), ShowError);
+  assert.throws(() => parseStartsAt({}, t), ShowError);
+});
+
+test("startsAt is stored, public, editable in the lobby only", () => {
+  const at = Date.now() + 10 * 60_000;
+  const s = createShow({ title: "Sched", questions: QS, startsAt: at });
+  assert.equal(publicState(s).show.startsAt, at);
+  assert.equal(schedule(s.id, null).starts_at, null);
+  assert.equal(schedule(s.id, at + 1000).starts_at, at + 1000);
+  assert.throws(() => createShow({ title: "Bad", questions: QS, startsAt: "soon" }), ShowError);
+  db.prepare("UPDATE shows SET status = 'running', phase = 'question', current_q = 0 WHERE id = ?").run(s.id);
+  assert.throws(() => schedule(s.id, at), /already started/);
+});
+
+// ---------------------------------------------------------------- leaderboard
+
+/** Three questions revealed; answers at `ms` after each question opened (question q opens at q*100000). */
+function seedBoard() {
+  const s = createShow({ title: "Board", questions: QS, prizeCkb: 10 });
+  db.prepare("UPDATE shows SET status = 'running', phase = 'reveal', current_q = 2 WHERE id = ?").run(s.id);
+  for (let q = 0; q < 3; q++) db.prepare("INSERT INTO events (show_id, ts, type, data) VALUES (?, ?, 'question_started', ?)").run(s.id, q * 100_000, JSON.stringify({ q }));
+  const ans = (i: number, q: number, correct: 0 | 1, ms: number) =>
+    db.prepare("INSERT INTO answers (show_id, q, pubkey, choice, received_at, correct) VALUES (?, ?, ?, 0, ?, ?)").run(s.id, q, pk(i), q * 100_000 + ms, correct);
+  const pay = (i: number, q: number, status: string) =>
+    db.prepare("INSERT INTO payouts (show_id, q, pubkey, amount, status, next_method, created_at) VALUES (?, ?, ?, 1000000000, ?, 'invoice', 0)").run(s.id, q, pk(i), status);
+  // Ada: 3 right, all paid, slow. Ben: 3 right, all paid, fast. Cy: 3 right, one payout still sending.
+  // Di: 1 right (q0), paid. Ed: nothing right.
+  for (const [i, n] of [[1, "Ada"], [2, "Ben"], [3, "Cy"], [4, "Di"], [5, "Ed"]] as const) addPlayer(s.id, 3000 + i, n);
+  for (let q = 0; q < 3; q++) {
+    ans(3001, q, 1, 4000), pay(3001, q, "success");
+    ans(3002, q, 1, 1000), pay(3002, q, "success");
+    ans(3003, q, 1, 500), pay(3003, q, q === 2 ? "inflight" : "success");
+    ans(3005, q, 0, 300);
+  }
+  ans(3004, 0, 1, 200), pay(3004, 0, "success");
+  ans(3004, 1, 0, 200);
+  return s.id;
+}
+
+test("standings: score is CKB won, ties go to more right answers then faster answers", () => {
+  const id = seedBoard();
+  const st = standings(id);
+  assert.deepEqual(
+    st.map((x) => [x.name, x.rank, x.won / 1e8, x.correct]),
+    [
+      ["Ben", 1, 30, 3],
+      ["Ada", 2, 30, 3],
+      ["Cy", 3, 20, 3], // faster than everyone, but one prize hasn't landed: not counted until it does
+      ["Di", 4, 10, 1],
+      ["Ed", null, 0, 0], // nothing right yet: not ranked
+    ],
+  );
+  assert.equal(st[0].speed, 3000);
+  // The board message: ranked players only, average answer time, real paid totals.
+  const b = boardMsg(id, lastRevealed(id), st);
+  assert.equal(b.ranked, 4);
+  assert.deepEqual(b.top[0], { rank: 1, name: "Ben", k: coinKey(pk(3002)), won: 30e8, correct: 3, avgMs: 1000 });
+  assert.deepEqual(b.paid, { amount: 9 * 10e8, count: 9 });
+});
+
+test("standings up to an earlier question give the previous rank", () => {
+  const id = seedBoard();
+  // After Q1 only: Di was the fastest right answer.
+  assert.deepEqual(
+    standings(id, 0).filter((x) => x.rank).map((x) => x.name),
+    ["Di", "Cy", "Ben", "Ada"],
+  );
+  assert.equal(lastRevealed(id), 2);
+  db.prepare("UPDATE shows SET phase = 'question', current_q = 3 WHERE id = ?").run(id);
+  assert.equal(lastRevealed(id), 2);
+});
+
+test("streaks count right answers in a row ending at the question", () => {
+  const id = seedBoard();
+  const s = streaks(id, 2);
+  assert.equal(s.get(pk(3001)), 3);
+  assert.equal(s.get(pk(3004)), 0); // Di's only right answer was Q1
+  assert.equal(s.get(pk(3005)), undefined); // never right
+  assert.equal(streaks(id, 0).get(pk(3004)), 1);
+});
+
+// ---------------------------------------------------------------- cheers
+
+test("cheer limiter: once per player per question, capped per show per second", () => {
+  const lim = new CheerLimiter(2);
+  assert.equal(lim.take("s", 0, "a", 1000), "ok");
+  assert.equal(lim.take("s", 0, "a", 1001), "again");
+  assert.equal(lim.take("s", 0, "b", 1002), "ok");
+  assert.equal(lim.take("s", 0, "c", 1003), "busy"); // third in the same second
+  assert.equal(lim.take("other", 0, "c", 1003), "ok"); // another show has its own cap
+  assert.equal(lim.take("s", 0, "c", 2100), "ok"); // "busy" didn't use up c's cheer
+  assert.equal(lim.take("s", 1, "a", 2200), "ok"); // next question
+});
+
+test("cheer: only paid winners in the show, broadcast as name + coin key", () => {
+  const id = seedBoard();
+  const lim = new CheerLimiter(10);
+  assert.deepEqual(cheer(id, pk(3002), 2, lim), { t: "cheer", q: 2, name: "Ben", k: coinKey(pk(3002)) });
+  assert.throws(() => cheer(id, pk(3002), 2, lim), /already/);
+  assert.throws(() => cheer(id, pk(3003), 2, lim), CheerError); // payout still in flight
+  assert.throws(() => cheer(id, pk(3005), 2, lim), /paid winners/);
+  assert.throws(() => cheer(id, pk(9999), 0, lim), /not in this show/);
+  assert.throws(() => cheer(id, pk(3002), -1, lim), /bad question/);
+});

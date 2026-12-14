@@ -13,6 +13,8 @@ import { notify } from "./notify.ts";
 import { createPayouts } from "./payouts.ts";
 import { hubState } from "./hubState.ts";
 import { escrowSummary, kick as kickEscrow } from "./escrow.ts";
+import { pushLeaderboard } from "./leaderboard.ts";
+import { person, roster } from "./roster.ts";
 
 export interface ShowRow {
   id: string;
@@ -32,6 +34,7 @@ export interface ShowRow {
   started_at: number | null;
   ended_at: number | null;
   revealed_at: number | null;
+  starts_at: number | null;
 }
 
 export const getShow = (id: string) => db.prepare("SELECT * FROM shows WHERE id = ?").get(id) as unknown as ShowRow | undefined;
@@ -39,23 +42,62 @@ const questionsOf = (s: ShowRow) => JSON.parse(s.questions_json) as Question[];
 
 export class ShowError extends Error {}
 
-export function createShow(input: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number }) {
+/** A scheduled start can be at most this far ahead. */
+export const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 3600_000;
+
+/**
+ * The optional scheduled start: null/undefined/"" for none, else UTC epoch milliseconds or an ISO
+ * time with an explicit zone ("…Z" or "…+01:00"). Not in the past (one minute of slack for clock
+ * skew), at most 30 days ahead. It only drives the countdown: the host still starts the show.
+ */
+export function parseStartsAt(v: unknown, t = now()): number | null {
+  if (v === undefined || v === null || v === "") return null;
+  let ms: number;
+  if (typeof v === "number") ms = v;
+  else if (typeof v === "string" && /^\d+$/.test(v.trim())) ms = Number(v.trim());
+  else if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/i.test(v.trim())) ms = Date.parse(v.trim());
+  else throw new ShowError("startsAt must be epoch milliseconds or an ISO time with a zone");
+  if (!Number.isFinite(ms) || !Number.isInteger(ms)) throw new ShowError("startsAt is not a valid time");
+  if (ms < t - 60_000) throw new ShowError("startsAt is in the past");
+  if (ms > t + MAX_SCHEDULE_AHEAD_MS) throw new ShowError("startsAt is more than 30 days away");
+  return ms;
+}
+
+export function createShow(input: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number; startsAt?: unknown }) {
   const questions = validateQuestions(input.questions);
+  const startsAt = parseStartsAt(input.startsAt);
   const id = randomBytes(4).toString("hex");
   const salt = newSalt();
   const c = commitment(questions, salt);
   const prize = Math.round((input.prizeCkb ?? 10) * SHANNONS_PER_CKB);
   db.prepare(
-    `INSERT INTO shows (id, title, status, phase, questions_json, salt, commitment, prize_shannons, question_secs, max_players, created_at)
-     VALUES (?, ?, 'lobby', 'lobby', ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, input.title.slice(0, 120), JSON.stringify(questions), salt, c, prize, input.questionSecs ?? 12, input.maxPlayers ?? 50, now());
+    `INSERT INTO shows (id, title, status, phase, questions_json, salt, commitment, prize_shannons, question_secs, max_players, created_at, starts_at)
+     VALUES (?, ?, 'lobby', 'lobby', ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, input.title.slice(0, 120), JSON.stringify(questions), salt, c, prize, input.questionSecs ?? 12, input.maxPlayers ?? 50, now(), startsAt);
   logEvent(id, "commitment_published", { commitment: c, questions: questions.length, prizeShannons: prize, scheme: "sha256(canonical_json(questions) || salt)" });
   return getShow(id)!;
 }
 
+/** Set or clear the scheduled start (lobby only). */
+export function schedule(showId: string, startsAt: unknown) {
+  const s = getShow(showId);
+  if (!s) throw new ShowError("no such show");
+  if (s.status !== "lobby") throw new ShowError("the show has already started");
+  const ms = parseStartsAt(startsAt);
+  db.prepare("UPDATE shows SET starts_at = ? WHERE id = ?").run(ms, showId);
+  const after = getShow(showId)!;
+  broadcast(after);
+  return after;
+}
+
 // ---------------------------------------------------------------- public view
 
-export function publicState(s: ShowRow) {
+/**
+ * The show's public state. `roster` (the most recent joiners' names) is included in the lobby, where
+ * the coins show initials, and whenever a single client asks (`withRoster`); once the show runs it
+ * stays out of the broadcasts, which go to every watcher on every change.
+ */
+export function publicState(s: ShowRow, opts: { withRoster?: boolean } = {}) {
   const qs = questionsOf(s);
   const players = (db.prepare("SELECT COUNT(*) n FROM show_players WHERE show_id = ?").get(s.id) as { n: number }).n;
   const ready = (
@@ -86,11 +128,13 @@ export function publicState(s: ShowRow) {
       ready,
       answered,
       maxPlayers: s.max_players,
+      startsAt: s.starts_at ?? null,
       hubOk: hubState.ok,
       escrow: escrowSummary(s.id),
     },
     question: cur && s.phase !== "lobby" && s.phase !== "ended" ? { q: s.current_q, text: cur.text, choices: cur.choices } : null,
     reveal: s.phase === "reveal" && cur ? revealData(s, s.current_q) : null,
+    ...(opts.withRoster || s.status === "lobby" ? { roster: roster(s.id) } : {}),
   };
 }
 
@@ -99,7 +143,14 @@ function revealData(s: ShowRow, q: number) {
   const counts = cur.choices.map(
     (_, i) => (db.prepare("SELECT COUNT(*) n FROM answers WHERE show_id = ? AND q = ? AND choice = ?").get(s.id, q, i) as { n: number }).n,
   );
-  return { q, answer: cur.answer, counts };
+  // The first few to get it right, for the "You and N others" coins on the winners' phones.
+  const first = db
+    .prepare(
+      `SELECT p.name, a.pubkey FROM answers a JOIN players p ON p.pubkey = a.pubkey
+       WHERE a.show_id = ? AND a.q = ? AND a.choice = ? ORDER BY a.received_at, a.pubkey LIMIT 5`,
+    )
+    .all(s.id, q, cur.answer) as { name: string; pubkey: string }[];
+  return { q, answer: cur.answer, counts, winners: first.map((w) => person(w.name, w.pubkey)) };
 }
 
 const broadcast = (s: ShowRow) => notify.show(s.id, publicState(s));
@@ -229,6 +280,12 @@ export async function reveal(showId: string) {
   notify.show(showId, { t: "reveal", ...rd, winners: winners.length, prize: s.prize_shannons });
   createPayouts(showId, q, s.prize_shannons, winners, revealAt);
   broadcast(getShow(showId)!);
+  // Between rounds: the board after this question (updated again as the payouts land).
+  try {
+    pushLeaderboard(showId);
+  } catch {
+    /* cosmetic; the reveal and the payouts already went out */
+  }
 }
 
 export function next(showId: string) {

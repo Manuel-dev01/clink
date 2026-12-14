@@ -159,6 +159,15 @@ CREATE INDEX IF NOT EXISTS payouts_status ON payouts(status);
 CREATE INDEX IF NOT EXISTS players_stage ON players(stage);
 `);
 
+// Additive migrations: columns added after a table first shipped. ALTER TABLE ADD COLUMN only, so an
+// existing database keeps every row and an older server build still reads it.
+function addColumn(table: string, column: string, decl: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+}
+// Scheduled start shown to the room as a countdown (UTC ms). Informational: the host still starts.
+addColumn("shows", "starts_at", "INTEGER");
+
 export function tx<T>(fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
