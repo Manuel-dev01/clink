@@ -7,6 +7,7 @@ import { CheckIcon, CrossIcon, Shape, WarnIcon, Wordmark, coinColour } from "../
 import { fmtCountdown, untilStart } from "../lib/countdown";
 import ckbFiber from "../../../content/ckb-fiber.json";
 import warmup from "../../../content/warmup.json";
+import { Reports } from "./Reports";
 
 const SAMPLES: Record<string, { title: string; prizeCkb: number; questionSecs: number; questions: unknown[] }> = {
   "CKB & Fiber basics": ckbFiber,
@@ -550,6 +551,7 @@ function Control({ id, token }: { id: string; token: string }) {
             </>
           )}
           {s.status === "running" && links}
+          <Reports showId={s.id} token={token} />
           <Payouts stats={stats} feed={feed} />
         </aside>
       </div>

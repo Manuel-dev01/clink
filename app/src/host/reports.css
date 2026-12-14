@@ -1,0 +1,9 @@
+/* ---------- host reports (Reports.tsx), in the host console's side panel */
+.rp { padding: 16px; border-radius: 20px; background: var(--ink); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 10px; }
+.rp-h { font-size: 15px; font-weight: 800; margin: 0; }
+.rp-p { margin: 0; font-size: 13px; color: var(--mute); line-height: 1.45; }
+.rp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-actions .c-btn:focus-visible { outline: 3px solid var(--gold-soft); outline-offset: 2px; }
+.rp-msg { margin: 0; font-size: 13px; color: var(--mint); min-height: 1em; }
+.rp-msg:empty { display: none; }
+.rp-msg.bad { color: var(--bad-soft); }

@@ -1,0 +1,52 @@
+/* ---------- sponsor wallet ("fund from this browser"), on the paper palette of the sponsor view (.pf). */
+.sw-small { font-size: 13px; line-height: 1.45; }
+.sw-p { font-size: 15px; line-height: 1.5; }
+.sw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pf .sw-actions a.c-btn { text-decoration: none; }
+.sw-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: var(--pf-card); box-shadow: inset 0 0 0 1px var(--pf-line); font-size: 15px; line-height: 1.5; }
+.sw-err { padding: 12px 16px; border-radius: 16px; background: var(--pf-card); box-shadow: inset 3px 0 0 var(--pf-bad); color: var(--pf-bad); font-weight: 700; font-size: 15px; line-height: 1.5; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.sw-caveat { display: flex; gap: 12px; align-items: flex-start; max-width: 90ch; padding: 14px 16px; border-radius: 16px; background: var(--gold-wash); box-shadow: inset 3px 0 0 var(--pf-bad); font-size: 15px; line-height: 1.5; }
+.sw-caveat svg { flex: none; margin-top: 2px; }
+.sw-spin { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--gold-ink); animation: cPulse 1.4s ease-in-out infinite; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .sw-spin { animation: none; } }
+
+/* steps */
+.sw-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.sw-step { padding: clamp(16px, 2.4vw, 24px); border-radius: 24px; background: var(--pf-card); box-shadow: inset 0 0 0 1px var(--pf-line); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sw-step-h { display: flex; align-items: center; gap: 12px; }
+.sw-step-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; box-shadow: inset 0 0 0 2px var(--pf-ink); }
+.sw-step.done .sw-step-n { background: var(--pf-ok); box-shadow: none; }
+.sw-step-t { font-size: 20px; font-weight: 800; }
+.sw-step-b { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* address and the funding sum */
+.sw-addr { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sw-addr code { padding: 12px 14px; border-radius: 14px; background: var(--pf-bg); box-shadow: inset 0 0 0 1px var(--pf-line); line-height: 1.5; }
+.sw-kv { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; max-width: 520px; font-size: 15px; }
+.sw-kv dt { color: var(--pf-mute); }
+.sw-kv dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sw-kv .sw-kv-total { padding-top: 8px; border-top: 1px solid var(--pf-ink); color: var(--pf-ink); font-weight: 800; font-size: 17px; }
+
+/* progress (channel open, withdraw) */
+.sw-open { display: flex; flex-direction: column; gap: 10px; }
+.sw-prog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+.sw-prog li { display: flex; align-items: center; gap: 10px; color: var(--pf-mute); }
+.sw-prog li::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--pf-mute); }
+.sw-prog li.done { color: var(--pf-ok); font-weight: 700; }
+.sw-prog li.done::before { background: var(--pf-ok); box-shadow: none; }
+.sw-prog li.now { color: var(--pf-ink); font-weight: 800; }
+.sw-prog li.now::before { background: var(--gold); box-shadow: none; animation: cPulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sw-prog li.now::before { animation: none; } }
+
+/* the fixed "keep this tab open" banner while payments are held */
+.sw-banner-space { height: 140px; }
+.sw-banner {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 14px max(16px, var(--pf-gutter)); background: var(--ink); color: var(--fg);
+  box-shadow: inset 0 3px 0 var(--gold); font-size: 15px; line-height: 1.45;
+}
+.sw-banner svg { flex: none; margin-top: 2px; }
+.sw-banner b { color: var(--gold); }
+.sw-banner-n { color: var(--mute); }
+@media (max-width: 560px) { .sw-banner { font-size: 14px; } .sw-banner-space { height: 190px; } }

@@ -30,6 +30,13 @@ export interface NodeOptions {
    * channel the acceptor sees 300: pass (channel size − RESERVE_CKB), not the channel size.
    */
   minChannelCkb?: bigint;
+  /**
+   * false = never auto-accept an inbound channel (auto_accept_channel_ckb_funding_amount = 0; fnn
+   * auto-accepts only when it is > 0, ARCHITECTURE.md §5). For a wallet that only opens channels,
+   * like the sponsor's (/sponsor/:id): its funds must not go into an unexpected inbound channel.
+   * Default (undefined / true): the player's auto-accept, unchanged.
+   */
+  acceptChannels?: boolean;
   logLevel?: "trace" | "debug" | "info" | "error";
 }
 
@@ -48,6 +55,10 @@ export function buildConfig(fiber: Fiber, o: NodeOptions): string {
   doc.setIn(["fiber", "listening_addr"], "/ip4/127.0.0.1/tcp/8228");
   doc.setIn(["fiber", "bootnode_addrs"], [o.hubAddr]);
   doc.setIn(["fiber", "announce_listening_addr"], "false");
+  if (o.acceptChannels === false) {
+    doc.setIn(["fiber", "auto_accept_channel_ckb_funding_amount"], "0");
+    return doc.toString({ lineWidth: 0 });
+  }
   // Auto-accept the hub's prize channel, paying only the reserve from our grant.
   doc.setIn(["fiber", "auto_accept_channel_ckb_funding_amount"], String(RESERVE_CKB * SHANNONS));
   doc.setIn(
