@@ -149,8 +149,14 @@ async function grantWave() {
 
 // ---------------------------------------------------------------- open queue
 
-/** Opens that vanished: fnn drops a channel whose funding attempt failed without leaving a state (S4). */
-const DROP_GRACE_MS = 15_000;
+/**
+ * Opens that vanished: fnn drops a channel whose funding attempt failed without leaving a state (S4).
+ * The grace must outlast the hub's funding step: the hub builds the funding tx before the channel
+ * shows in list_channels, and that took 15-17 s on the local hub (fnn.log "CkbChainActor, Fund,
+ * elapsed_ms"). A 15 s grace declared live opens "dropped" and started a second open to the same
+ * player; the two then aborted each other (TxAbort in CollaboratingFundingTx).
+ */
+const DROP_GRACE_MS = 60_000;
 const OPEN_TIMEOUT_MS = 10 * 60_000;
 
 function openTick() {
@@ -209,8 +215,11 @@ function openTick() {
     }
     if (age < DROP_GRACE_MS) continue;
     // Failed opens are kept by the hub as Closed / FUNDING_ABORTED with a failure_detail, but plain
-    // list_channels hides them; ask for them explicitly to record the real reason.
-    void failedOpenReason(p).then((why) => retryOrFail(p, why));
+    // list_channels hides them; ask for them explicitly to record the real reason. If the hub does
+    // still have a live open to this player, keep waiting for it rather than opening another.
+    void failedOpenReason(p).then((why) => {
+      if (why !== null) retryOrFail(p, why);
+    });
   }
 
   // 2. ready players whose channel has gone (cashed out or closed): they re-onboard on next hello.
@@ -224,6 +233,14 @@ function openTick() {
   for (const p of queued) {
     if (slots <= 0) break;
     if (!hubState.peers.has(p.pubkey)) continue; // wait for the browser node to connect
+    // Never two opens to one player: they abort each other, and each locks 400 CKB.
+    const chans = hubState.channels.get(p.pubkey) ?? [];
+    const ready = chans.find((c) => c.state.state_name === "ChannelReady");
+    if (ready) {
+      markReady(p, ready.channel_id, ready.channel_outpoint);
+      continue;
+    }
+    if (chans.some((c) => OPENING_STATES.has(c.state.state_name) && !c.failure_detail)) continue;
     slots--;
     startOpen(p);
   }
@@ -232,6 +249,7 @@ function openTick() {
 const NO_ANSWER_MS = 60_000;
 const STUCK_MS = 3 * 60_000;
 const PRE_SIGNING = new Set(["NegotiatingFunding", "CollaboratingFundingTx", "SigningCommitment"]);
+const OPENING_STATES = new Set([...PRE_SIGNING, "AwaitingTxSignatures", "AwaitingChannelReady"]);
 const stateSince = new Map<string, { state: string; since: number }>();
 const resolving = new Set<string>(); // players whose failed open is being looked into (one at a time)
 
@@ -252,14 +270,20 @@ async function abandonAndRetry(p: PlayerRow, channelId: string, why: string) {
   }
 }
 
-async function failedOpenReason(p: PlayerRow): Promise<string> {
+/** Why the open went away, or null when the hub still has a live open to this player. */
+async function failedOpenReason(p: PlayerRow): Promise<string | null> {
   if (resolving.has(p.pubkey)) return new Promise(() => {}); // already handled by another tick
   resolving.add(p.pubkey);
   try {
     const { channels } = await hub.listChannels({ pubkey: p.pubkey, only_pending: true });
-    const failed = channels
-      .filter((c) => c.failure_detail && Number(BigInt(c.created_at)) >= (p.open_started_at ?? 0) - 5000)
-      .sort((a, b) => Number(BigInt(b.created_at) - BigInt(a.created_at)))[0];
+    const since = (p.open_started_at ?? 0) - 5000;
+    const mine = channels.filter((c) => Number(BigInt(c.created_at)) >= since);
+    const live = mine.find((c) => !c.failure_detail && c.state.state_name !== "Closed");
+    if (live && now() - (p.open_started_at ?? now()) < OPEN_TIMEOUT_MS) {
+      if (p.stage_detail !== live.state.state_name) setStage(p.pubkey, "opening", live.state.state_name);
+      return null;
+    }
+    const failed = mine.filter((c) => c.failure_detail).sort((a, b) => Number(BigInt(b.created_at) - BigInt(a.created_at)))[0];
     return failed?.failure_detail?.slice(0, 300) ?? "open dropped by the hub";
   } catch {
     return "open dropped by the hub";
