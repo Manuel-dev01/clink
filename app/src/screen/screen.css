@@ -37,9 +37,9 @@
 .bs-paper-mute { font-size: calc(30 * var(--px)); line-height: 1.35 !important; color: var(--paper-mute); max-width: calc(540 * var(--px)); }
 .bs-qr { display: block; width: calc(440 * var(--px)); height: calc(440 * var(--px)); border-radius: calc(18 * var(--px)); }
 .bs-qr-sm { width: calc(360 * var(--px)); height: calc(360 * var(--px)); }
-.bs-url { font-weight: 800; font-size: calc(56 * var(--px)); letter-spacing: -.04em; overflow-wrap: anywhere; }
+.bs-url { font-weight: 800; font-size: calc(48 * var(--px)); letter-spacing: -.04em; overflow-wrap: anywhere; }
 .bs-url-sm { font-size: calc(40 * var(--px)); letter-spacing: -.03em; }
-.bs-id { background: var(--gold); padding: 0 calc(12 * var(--px)); border-radius: calc(12 * var(--px)); }
+.bs-id { white-space: nowrap; display: inline-block; background: var(--gold); padding: 0 calc(12 * var(--px)); border-radius: calc(12 * var(--px)); }
 .bs-refund { display: inline-flex; padding: calc(12 * var(--px)) calc(24 * var(--px)); border-radius: 999px; background: var(--ink); color: var(--fg); font-size: calc(28 * var(--px)); font-weight: 700; }
 
 /* ---------- B01 lobby */
