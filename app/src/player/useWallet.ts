@@ -2,7 +2,6 @@
 // starting the player's Fiber node, the hub link and the channel balance.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getJson, type AppConfig } from "../lib/api";
-import { RESERVE_CKB, startPlayerNode } from "../lib/fiberNode";
 import { bootErrorText } from "./env";
 import { hubChannel, keepHubLink, type ChannelView, type HubLink as Link, type Wallet } from "./node";
 
@@ -90,7 +89,9 @@ export function useWalletNode(enabled: boolean) {
     (async () => {
       setBoot("booting");
       try {
-        const c = await fetchConfig();
+        // fiber-js is a 16 MB module: load it only when the wallet starts, so the join screen and
+        // the rest of the page render first.
+        const [c, { startPlayerNode, RESERVE_CKB }] = await Promise.all([fetchConfig(), import("../lib/fiberNode")]);
         setCfg(c);
         const node = await startPlayerNode({
           hubAddr: c.hubAddr,

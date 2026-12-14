@@ -32,7 +32,12 @@ function route() {
 }
 
 function Loading() {
-  return <div className="page-loading" role="status" aria-label="Loading" />;
+  return (
+    <div className="page-loading" role="status">
+      <span className="c-wordmark">Clink!</span>
+      <span>Loading…</span>
+    </div>
+  );
 }
 
 if (!crossOriginIsolated) console.warn("Clink!: page is not cross-origin isolated; the player wallet will not start.");
