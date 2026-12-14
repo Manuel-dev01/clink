@@ -1,7 +1,7 @@
 // End-to-end show against the local stack, driven through the host API.
 // Players are the bots started separately (scripts/bots/bots.ts) or real people.
 // Usage: npx tsx scripts/e2e-show.ts create <questionsFile> <nQuestions> [secs]   → prints showId
-//        npx tsx scripts/e2e-show.ts run <showId> <expectedPlayers>
+//        npx tsx scripts/e2e-show.ts run <showId> <expectedPlayers> [pauseAfterRevealMs]
 import { readFileSync, appendFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -45,6 +45,7 @@ if (cmd === "create") {
       }
       await sleep(500);
     }
+    if (c) await sleep(Number(c)); // optional pause after each reveal (for watching/screenshots)
     s = await post(`/api/host/shows/${id}/next`);
   }
   const stats = await get(`/api/host/shows/${id}/stats`);
