@@ -1,20 +1,21 @@
 // Bot players for tests. Each bot is a tab in headless Chrome running the REAL player app
 // (fiber-js node in the page), so bots exercise the same grant → channel → invoice → payout path.
-// Bots are labelled: display name "Bot-N" and "ClinkBot" in the user agent (counted as "bot" in stats).
+// Bots have ordinary first names on screen. They stay labelled as bots by "ClinkBot" in the user agent:
+// the stats count them as "bot" and the proof page says how many players were test bots.
 //
 // Usage: npx tsx scripts/bots/bots.ts <showId> <count> [--accuracy 0.7] [--tag bots] [--key file.json] [--offset 0]
 //
-// Robustness scenarios (all act on Bot-1; times are logged as "[scenario] ..." lines):
-//   --cashout            Bot-1 presses "Cash out" on the end screen
+// Robustness scenarios (all act on the first bot; times are logged as "[scenario] ..." lines):
+//   --cashout            the first bot presses "Cash out" on the end screen
 //   --cashout-all        every bot does (one after another), so no channel stays open on the hub
-//   --wallet-cashout     after the show, Bot-1 opens /wallet and cashes out from there
-//   --reload-at lobby|N  Bot-1 reloads its page in the lobby, or right after answering question N (1-based);
+//   --wallet-cashout     after the show, the first bot opens /wallet and cashes out from there
+//   --reload-at lobby|N  the first bot reloads its page in the lobby, or right after answering question N (1-based);
 //                        logs the time until it is back in the show (no Join click: auto-rejoin)
-//   --kill-at N[:reveal] Bot-1's browser is killed after answering question N, or as soon as Q N's reveal
+//   --kill-at N[:reveal] the first bot's browser is killed after answering question N, or as soon as Q N's reveal
 //                        shows (a payout may be in flight)
-//   --return-after S     with --kill-at: relaunch Bot-1 (same profile, same wallet) S seconds later
-//   --hide-at N:S        Bot-1's page reports itself hidden right after answering Q N, for S seconds
-//   --dup-tab            open a second tab of Bot-1's profile; check it shows the "another tab" message
+//   --return-after S     with --kill-at: relaunch the first bot (same profile, same wallet) S seconds later
+//   --hide-at N:S        the first bot's page reports itself hidden right after answering Q N, for S seconds
+//   --dup-tab            open a second tab of the first bot's profile; check it shows the "another tab" message
 //   --exit-on-end        close every browser and exit 60 s after the show ends (or after the cash-out)
 //
 // Load tests: --shared runs every bot in ONE Chrome, each in its own browser context (separate storage,
@@ -36,8 +37,15 @@ const opt = (k: string, d: string) => {
 const flag = (k: string) => args.includes(`--${k}`);
 const accuracy = Number(opt("accuracy", "0.7"));
 const tag = opt("tag", "bots");
-const offset = Number(opt("offset", "0")); // Bot-N uses profile <tag>-<N-1+offset>
+const offset = Number(opt("offset", "0")); // bot N uses profile <tag>-<N-1+offset>
 const keyFile = opt("key", ""); // optional JSON answer key for accuracy; else bots guess
+// Display names, in order of profile number; after the list they repeat with a number ("Ada 2").
+const NAMES = "Ada Kofi Mei Luca Zainab Noah Priya Mateo Ines Tunde Yuki Clara Omar Elif Jonas Amara Ravi Sofia Emeka Hana Leo Nadia Diego Freya Kwame Lina Arjun Marta Seun Theo".split(" ");
+function nameOf(i: number) {
+  const n = i + offset;
+  const round = Math.floor(n / NAMES.length);
+  return NAMES[n % NAMES.length] + (round ? ` ${round + 1}` : "");
+}
 if (!showId) throw new Error("usage: bots.ts <showId> <count>");
 
 const key: number[] | null = keyFile ? JSON.parse(readFileSync(resolve(keyFile), "utf8")).questions.map((q: any) => q.answer) : null;
@@ -80,7 +88,7 @@ function logHubPeer(bot: number, data: string) {
   const v = String(JSON.parse(data).connected);
   if (lastHubPeer.get(bot) === v) return;
   lastHubPeer.set(bot, v);
-  scenario(`Bot-${bot + 1} server says hub sees its node: ${v}`);
+  scenario(`${nameOf(bot)} server says hub sees its node: ${v}`);
 }
 
 const chromeArgs = ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(process.env.CHROME_ARGS?.split(" ") ?? [])];
@@ -105,7 +113,7 @@ async function launchOne(i: number, opts: { join: boolean }) {
   await page.setUserAgent((await browser.userAgent()) + " ClinkBot");
   page.setDefaultNavigationTimeout(120_000); // a loaded laptop can take >30 s to load many bots' pages
   page.on("console", (m) => {
-    if (m.type() === "error" && !/404|favicon/.test(m.text())) console.log(`  [Bot-${i + 1}] ${m.text().slice(0, 200)}`);
+    if (m.type() === "error" && !/404|favicon/.test(m.text())) console.log(`  [${nameOf(i)}] ${m.text().slice(0, 200)}`);
   });
   // See the show's WebSocket messages as they arrive (faster than polling the DOM).
   await page.exposeFunction("__botWs", (data: string) => {
@@ -123,7 +131,7 @@ async function launchOne(i: number, opts: { join: boolean }) {
   });
   await page.goto(`${APP}/s/${showId}`);
   if (opts.join) {
-    await page.evaluate((n) => localStorage.setItem("gbam-name", n), `Bot-${i + 1 + offset}`);
+    await page.evaluate((n) => localStorage.setItem("gbam-name", n), nameOf(i));
     await page.reload();
     // A profile that already joined this show rejoins by itself: no form.
     for (let k = 0; k < 100; k++) {
@@ -156,13 +164,13 @@ async function backInShow(page: Page, startedAt: number, want?: RegExp, limitMs 
 
 for (let i = 0; i < count; i++) {
   await launchOne(i, { join: true });
-  log(`Bot-${i + 1} joined`);
+  log(`${nameOf(i)} joined`);
 }
 
 // ---------------------------------------------------------------- answering
 const answered = new Set<string>();
 const answeredAt = new Map<string, number>();
-let frozen = false; // scenario code owns Bot-1's page
+let frozen = false; // scenario code owns the first bot's page
 setInterval(async () => {
   await Promise.all(
     pages.map(async (page, i) => {
@@ -206,12 +214,12 @@ setInterval(async () => {
         .catch(() => null);
       if (st == null || st === (lastStatus.get(i) ?? "")) return;
       lastStatus.set(i, st);
-      scenario(`Bot-${i + 1} status line: ${st ? JSON.stringify(st) : "(none)"}`);
+      scenario(`${nameOf(i)} status line: ${st ? JSON.stringify(st) : "(none)"}`);
     }),
   );
 }, 250);
 
-// ---------------------------------------------------------------- scenarios (Bot-1)
+// ---------------------------------------------------------------- scenarios (the first bot)
 const reloadAt = opt("reload-at", "");
 const killAt = opt("kill-at", "");
 const returnAfter = Number(opt("return-after", "0"));
@@ -263,7 +271,7 @@ if (killAt) {
     pages[0] = null;
     browsers[0] = null;
     const line = how === "ws-reveal" ? "(killed before reading the screen)" : await payoutLine(page!);
-    scenario(`killed Bot-1 (pid ${pid}) at Q${n} ${how}; its result line was ${JSON.stringify(line)}`);
+    scenario(`killed ${nameOf(0)} (pid ${pid}) at Q${n} ${how}; its result line was ${JSON.stringify(line)}`);
     if (returnAfter > 0) void comeBack();
   };
   if (when === "ws-reveal")
@@ -289,7 +297,7 @@ if (killAt) {
       const s = Date.now();
       const page2 = await launchOne(0, { join: false });
       const r = await backInShow(page2, s);
-      scenario(`Bot-1 relaunched after ${returnAfter} s: back in show after ${r.ms} ms (${r.at}); join form shown: ${r.sawJoin}`);
+      scenario(`${nameOf(0)} relaunched after ${returnAfter} s: back in show after ${r.ms} ms (${r.at}); join form shown: ${r.sawJoin}`);
       // Follow the payout for the question it was killed on.
       const watchQ = n - 1;
       let last = "";
@@ -304,7 +312,7 @@ if (killAt) {
           .catch(() => null);
         if (st) {
           const s2 = st.ended ? `ended: ${st.won}` : `${st.at}: ${st.line}`;
-          if (s2 !== last) scenario(`Bot-1 after return (watching Q${watchQ + 1}): ${s2}`);
+          if (s2 !== last) scenario(`${nameOf(0)} after return (watching Q${watchQ + 1}): ${s2}`);
           last = s2;
           if (st.ended) break;
         }
@@ -329,17 +337,17 @@ if (hideAt) {
     if (!page || !answeredAt.has(`0:${n - 1}`)) return;
     clearInterval(id);
     await setHidden(page, true);
-    scenario(`Bot-1 page hidden after answering Q${n}, for ${secs} s`);
+    scenario(`${nameOf(0)} page hidden after answering Q${n}, for ${secs} s`);
     await sleep(secs * 1000);
     await setHidden(page, false);
     const s = Date.now();
-    scenario(`Bot-1 page visible again; result line ${JSON.stringify(await payoutLine(page))}`);
+    scenario(`${nameOf(0)} page visible again; result line ${JSON.stringify(await payoutLine(page))}`);
     for (let k = 0; k < 120; k++) {
       const line = await payoutLine(page);
-      if (/\+\d/.test(line)) return scenario(`Bot-1 Q${n} paid ${Date.now() - s} ms after the page came back: ${JSON.stringify(line)}`);
+      if (/\+\d/.test(line)) return scenario(`${nameOf(0)} Q${n} paid ${Date.now() - s} ms after the page came back: ${JSON.stringify(line)}`);
       await sleep(250);
     }
-    scenario(`Bot-1 Q${n}: no payout line 30 s after the page came back`);
+    scenario(`${nameOf(0)} Q${n}: no payout line 30 s after the page came back`);
   }, 300);
 }
 
@@ -365,9 +373,9 @@ if (flag("dup-tab")) {
   })();
 }
 
-// --cashout: Bot-1 presses "Cash out" when the show ends (cooperative close from the browser node).
+// --cashout: the first bot presses "Cash out" when the show ends (cooperative close from the browser node).
 let cashDone = !flag("cashout") && !flag("cashout-all") && !flag("wallet-cashout");
-async function pressCashOut(page: Page, where_: string, who = "Bot-1") {
+async function pressCashOut(page: Page, where_: string, who = nameOf(0)) {
   for (let k = 0; k < 120; k++) {
     const btn = await page.$('[data-bot="cashout"]');
     const enabled = btn ? await btn.evaluate((b) => !(b as HTMLButtonElement).disabled) : false;
@@ -397,13 +405,13 @@ const endWatch = setInterval(async () => {
     ended = true;
     clearInterval(endWatch);
     const summary = await page.evaluate(() => document.querySelector('[data-bot="end"]')?.textContent ?? "");
-    scenario(`Bot-1 end screen: ${summary.slice(0, 400)}`);
+    scenario(`${nameOf(0)} end screen: ${summary.slice(0, 400)}`);
     if (flag("cashout")) await pressCashOut(page, "the end screen");
     if (flag("cashout-all"))
       for (const [i, pg] of pages.entries()) {
         if (!pg) continue;
         await pg.bringToFront().catch(() => {});
-        await pressCashOut(pg, "the end screen", `Bot-${i + 1}`);
+        await pressCashOut(pg, "the end screen", nameOf(i));
       }
     if (flag("wallet-cashout")) {
       const s = Date.now();
@@ -424,7 +432,7 @@ const endWatch = setInterval(async () => {
     cashDone = true;
   } catch (e) {
     // Before the end screen this is just a busy page; after it, say why the cash-out step stopped
-    // (on the VPS regression run it died silently and Bot-1 never pressed Cash out).
+    // (on the VPS regression run it died silently and the first bot never pressed Cash out).
     if (ended) {
       scenario(`end-of-show step failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
       cashDone = true;

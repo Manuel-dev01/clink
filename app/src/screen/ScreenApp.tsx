@@ -588,7 +588,7 @@ function EndView({ st, board, proofUrl, showId }: { st: StateMsg; board: EndRow[
         </h1>
         {board.length > 0 && (
           <>
-            <div className="bs-lbl">Top of the room</div>
+            <div className="bs-lbl bs-lbl-1">{s.title}: top of the room</div>
             <ol className="bs-board">
               {top.map((b, i) => (
                 <li key={i} className={i === 0 ? "champ" : ""}>

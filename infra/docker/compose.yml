@@ -2,7 +2,7 @@
 #   docker compose -f infra/docker/compose.yml up --build        then open http://127.0.0.1:8787/host
 #   docker compose -f infra/docker/compose.yml run --rm bots <showId> 2 --key content/warmup.json
 #
-# Every service shares the hub's network, so the nodes' RPCs stay on 127.0.0.1 inside it, as in
+# Every service shares one network, so the nodes' RPCs stay on 127.0.0.1 inside it, as in
 # production. Only the app (8787) and the hub's browser port (8229) are published, to this computer only.
 # Keys and databases live in the "data" volume. `down` keeps them; `down -v` deletes them for good.
 name: clink
@@ -17,31 +17,37 @@ services:
     <<: *image
     command: ["bash", "infra/docker/keys.sh"]
 
+  ckb-proxy: # keeps the CKB genesis block in memory: the nodes time out downloading it (docs/SPIKES.md R2)
+    <<: *image
+    command: ["npx", "tsx", "server/src/ckbProxy.ts"]
+    ports: ["127.0.0.1:8787:8787", "127.0.0.1:8229:8229"] # the shared network's: the server's and the hub's
+    restart: unless-stopped
+
   hub:
     <<: *image
     command: ["bash", "infra/docker/node.sh", "hub"]
-    depends_on: { keys: { condition: service_completed_successfully } }
-    ports: ["127.0.0.1:8787:8787", "127.0.0.1:8229:8229"]
+    depends_on: { keys: { condition: service_completed_successfully }, ckb-proxy: { condition: service_started } }
+    network_mode: "service:ckb-proxy"
     restart: unless-stopped
 
   sponsor:
     <<: *image
     command: ["bash", "infra/docker/node.sh", "sponsor"]
     depends_on: { hub: { condition: service_started } }
-    network_mode: "service:hub"
+    network_mode: "service:ckb-proxy"
     restart: unless-stopped
 
   channel: # first run: gives the hub its funding cells and opens the sponsor's channel to it
     <<: *image
     command: ["bash", "infra/docker/channel.sh"]
     depends_on: { sponsor: { condition: service_started } }
-    network_mode: "service:hub"
+    network_mode: "service:ckb-proxy"
 
   server: # also serves the built app
     <<: *image
     command: ["npm", "-w", "server", "run", "start"]
     depends_on: { channel: { condition: service_completed_successfully } }
-    network_mode: "service:hub"
+    network_mode: "service:ckb-proxy"
     environment:
       HOST: 0.0.0.0 # inside the shared network; published to 127.0.0.1 only
       HOST_TOKEN: ${HOST_TOKEN:-local-docker-only}
@@ -54,7 +60,7 @@ services:
     build: { context: ../.., dockerfile: infra/docker/Dockerfile, target: bots }
     profiles: [bots]
     depends_on: { server: { condition: service_started } }
-    network_mode: "service:hub"
+    network_mode: "service:ckb-proxy"
     environment: { GBAM_APP: "http://127.0.0.1:8787" }
 
 volumes:

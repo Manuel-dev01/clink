@@ -1,8 +1,10 @@
 // Host reports: the rows behind the host console's CSV downloads and show report
 // (GET /api/host/shows/:id/report, host token only). Joins what the public proof leaves out on
 // purpose (display names, per-player totals, payout times). No secrets: no invoices, no preimages
-// beyond what the proof page already shows, no addresses or user agents.
+// beyond what the proof page already shows, no addresses or user agents
+// (only the kind of device, where our own test players are "bot").
 import { db } from "./db.ts";
+import { deviceOf } from "./stats.ts";
 
 export interface ReportPayout {
   id: number;
@@ -24,6 +26,8 @@ export interface ReportPayout {
 export interface ReportPlayer {
   pubkey: string;
   name: string;
+  /** Same rule as showStats: "bot", "iOS", "Android", "desktop", … */
+  device: string;
   joinedAt: number;
   /** Onboarding stage now (players are shared across shows, so this is the current stage). */
   stage: string;
@@ -82,7 +86,7 @@ export function hostReport(showId: string): { payouts: ReportPayout[]; players: 
   const players = (
     db
       .prepare(
-        `SELECT p.pubkey, p.name, p.stage, p.ready_at, p.cashed_out_at, sp.joined_at,
+        `SELECT p.pubkey, p.name, p.user_agent, p.stage, p.ready_at, p.cashed_out_at, sp.joined_at,
                 (SELECT COUNT(*) FROM answers a WHERE a.show_id = sp.show_id AND a.pubkey = sp.pubkey) AS answers,
                 (SELECT COALESCE(SUM(a.correct), 0) FROM answers a WHERE a.show_id = sp.show_id AND a.pubkey = sp.pubkey) AS correct,
                 (SELECT COALESCE(SUM(po.amount), 0) FROM payouts po WHERE po.show_id = sp.show_id AND po.pubkey = sp.pubkey AND po.status = 'success') AS won
@@ -92,6 +96,7 @@ export function hostReport(showId: string): { payouts: ReportPayout[]; players: 
       .all(showId) as {
       pubkey: string;
       name: string;
+      user_agent: string | null;
       stage: string;
       ready_at: number | null;
       cashed_out_at: number | null;
@@ -103,6 +108,7 @@ export function hostReport(showId: string): { payouts: ReportPayout[]; players: 
   ).map((r) => ({
     pubkey: r.pubkey,
     name: r.name,
+    device: deviceOf(r.user_agent),
     joinedAt: r.joined_at,
     stage: r.stage,
     readyAt: r.ready_at,

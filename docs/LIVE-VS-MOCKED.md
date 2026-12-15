@@ -13,7 +13,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Payouts at reveal (`send_payment` / `get_payment`) | Live | S4 10/10; e2e local 4/4; e2e VPS 7/7, p50 665 ms (docs/PAYMENTS.md) |
 | Payout retries: fresh invoice, keysend fallback | Built; keysend path exercised in S3 (118 ms); retry paths not exercised in a show (0 retries so far) | `server/src/payouts.ts`; e2e stats `retried: 0, keysend: 0` |
 | Double-payout guard | Built (DB unique keys) | `server/src/db.ts:97`, `answers_invoice_hash` index |
-| Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e Bot-1 close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
+| Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e bot close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
 | Keep channel for next show | Built (button + returning-player path) | `server/src/onboarding.ts:76-80`; TODO(owner): a returning-player run on the VPS |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
 | Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
@@ -21,13 +21,13 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §9 |
 | Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |
 | Sponsor escrow (one hold invoice per question; settle if the question paid out, cancel the rest) | Live | `server/src/escrow.ts`; VPS shows `2b8d845b`, `086d8cf3` (docs/PAYMENTS.md) |
-| Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; name `Bot-N`, UA `ClinkBot`, counted as `bot` in stats, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
+| Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; ordinary first names on screen, "Bot-N" in shows up to Dec 15; UA `ClinkBot`, counted as `bot` in stats, the proof page says how many players were test bots, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
 | Real players on real devices | Not yet. TODO(owner): Show #0 (Dec 15), #1 (Dec 16), #2 (Dec 17) per validation/VALIDATION_KIT.md | |
 | Phones (Android Chrome, iPhone Safari) | Not tested (SPIKES.md S5 table empty) | TODO(owner) |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |
 | Uncooperative (force) close from the app | Not built in the UI | `app/src/player/node.ts:72` (cooperative only) |
-| Docker compose for local run | Written, not run yet | `infra/docker/`; docs/RUNBOOK.md §1b |
+| Docker compose for local run | No passing run in Docker yet: the first one failed at the sponsor channel; fixed, and its scripts pass outside Docker | `infra/docker/`; docs/RUNBOOK.md §1b |
 | Own CKB node | Not built; uses public testnet RPC | `server/.env.example` |
 
 Notes:

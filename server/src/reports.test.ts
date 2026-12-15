@@ -21,6 +21,7 @@ function seed() {
   pl.run(PK_A, "Ada", "ready", 5_000, 9_000); // new for this show: ready 4 s after joining, cashed out after
   pl.run(PK_B, "=HYPERLINK(1)", "ready", 500, 400); // returning: ready and cashed out before joining
   pl.run(PK_C, "Cy", "grant_queued", null, null);
+  db.prepare("UPDATE players SET user_agent = 'Mozilla/5.0 (X11; Linux) Chrome ClinkBot' WHERE pubkey = ?").run(PK_C);
   const sp = db.prepare("INSERT INTO show_players (show_id, pubkey, joined_at) VALUES ('r1', ?, ?)");
   sp.run(PK_A, 1_000);
   sp.run(PK_B, 1_500);
@@ -57,6 +58,10 @@ test("payout rows carry the player's name and the last change time", () => {
   );
   assert.equal(payouts[2].reason, "no route");
   assert.equal(payouts[2].attempts, 3);
+});
+
+test("a test bot with an ordinary name is still marked as a bot", () => {
+  assert.deepEqual(hostReport("r1").players.map((p) => [p.name, p.device]), [["Ada", "unknown"], ["=HYPERLINK(1)", "unknown"], ["Cy", "bot"]]);
 });
 
 test("player rows: answers, correct, CKB won, and showStats' ready / cash-out rules", () => {

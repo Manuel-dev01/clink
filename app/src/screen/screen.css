@@ -64,6 +64,7 @@
 .bs-stats { display: flex; gap: calc(72 * var(--px)); align-items: flex-end; }
 .bs-num { font-size: calc(150 * var(--px)); line-height: .85; }
 .bs-lbl { font-size: calc(32 * var(--px)); color: var(--mute); margin-top: calc(8 * var(--px)); }
+.bs-lbl-1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bs-commit { font-family: var(--mono); font-size: calc(24 * var(--px)); color: var(--mute); }
 
 /* ---------- top bar (question, reveal) */

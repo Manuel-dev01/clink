@@ -23,7 +23,7 @@ jobs:
       - run: $COMPOSE --profile bots build bots
       - name: Start (first run claims testnet CKB and opens the sponsor's channel)
         run: |
-          $COMPOSE up -d || true
+          $COMPOSE up -d
           for i in $(seq 1 120); do curl -fsS 127.0.0.1:8787/api/health && exit 0; sleep 5; done
           exit 1
       - name: A full show with two bots

@@ -28,6 +28,7 @@ interface ReportPayout {
 interface ReportPlayer {
   pubkey: string;
   name: string;
+  device: string;
   joinedAt: number;
   stage: string;
   readyAt: number | null;
@@ -96,9 +97,10 @@ function payoutsCsv(r: HostReport) {
 
 function playersCsv(r: HostReport) {
   return toCsv(
-    ["name", "pubkey_short", "joined_utc", "onboarding_stage_now", "time_to_ready_ms", "answers", "correct", "ckb_won", "cashed_out", "cashed_out_utc"],
+    ["name", "device", "pubkey_short", "joined_utc", "onboarding_stage_now", "time_to_ready_ms", "answers", "correct", "ckb_won", "cashed_out", "cashed_out_utc"],
     r.players.map((p) => [
       p.name,
+      p.device,
       short(p.pubkey, 6),
       utc(p.joinedAt),
       p.stage,
@@ -173,6 +175,7 @@ ${kv([
 <h2>Players and answers</h2>
 ${kv([
   ["Players joined", st?.joins ?? r.players.length],
+  ["Devices (bot = our test players)", Object.entries(st?.devices ?? {}).map(([k, v]) => `${k} ${v}`).join(", ") || "–"],
   ["Reached Ready", `${st?.reachedReady ?? "–"} (${pctTxt(st?.readyShare)})`],
   ["Time to Ready p50 / p95", `${msTxt(st?.timeToReadyMs?.p50)} / ${msTxt(st?.timeToReadyMs?.p95)} (n = ${st?.timeToReadyMs?.n ?? 0}, new players only)`],
   ["Answers", `${st?.answers ?? "–"} (${st?.correct ?? "–"} correct)`],

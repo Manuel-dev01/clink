@@ -7,7 +7,7 @@ export function pct(xs: number[], p: number): number | null {
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))];
 }
 
-function deviceOf(ua: string | null): string {
+export function deviceOf(ua: string | null): string {
   if (!ua) return "unknown";
   if (/HeadlessChrome|ClinkBot|GbamBot/i.test(ua)) return "bot";
   if (/iPhone|iPad/i.test(ua)) return "iOS";

@@ -123,6 +123,7 @@ export function ProofApp({ showId }: { showId: string }) {
 
   const s = p.show;
   const st = p.stats;
+  const bots = st.devices?.bot ?? 0;
   const keyRevealed = !!s.salt;
   const ok = p.payouts.filter((x) => x.status === "success");
   const paid = sumAmount(ok);
@@ -158,6 +159,12 @@ export function ProofApp({ showId }: { showId: string }) {
             show server's append-only log and the hub's payment records; channel, grant and close transactions link to the CKB testnet explorer. Prizes are
             testnet CKB.
           </p>
+          {bots > 0 && (
+            <p className="pf-bots">
+              Test show: {bots === st.joins ? (bots === 1 ? "the only player was a test bot" : `all ${bots} players were test bots`) : `${bots} of ${st.joins} players were test bots`}. Bots are not
+              people: they play in the real app, and their payouts really move over Fiber.
+            </p>
+          )}
         </div>
         <aside className="pf-checks" aria-label="Checks">
           <Check state={keyState} big>
@@ -525,7 +532,7 @@ export function ProofApp({ showId }: { showId: string }) {
               <li>Sponsor escrow: real hold invoices over a real sponsor → hub channel on testnet. In our shows we run the sponsor's node ourselves.</li>
               <li>Prizes: testnet CKB, no money value.</li>
               <li>Grading: a trusted host, made checkable by the commitment above.</li>
-              <li>Bots, if any took part in a load test, are labelled as such in the show title and device mix.</li>
+              <li>Players: if any were our test bots, the top of this page says how many.</li>
             </ul>
           </details>
         </div>

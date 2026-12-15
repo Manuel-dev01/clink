@@ -44,6 +44,7 @@
 .pf-h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(40px, 5.4vw, 72px); line-height: .9; letter-spacing: -.02em; }
 .pf-h3 { font-size: 20px; font-weight: 800; margin-top: 12px !important; }
 .pf-lede { max-width: 58ch; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; }
+.pf-bots { max-width: 58ch; padding: 12px 16px; border-radius: 16px; background: var(--pf-card); box-shadow: inset 0 0 0 1px var(--pf-line); font-weight: 700; line-height: 1.45; }
 .pf-sub { font-size: 15px; line-height: 1.5; color: var(--pf-mute); max-width: 95ch; }
 
 /* hero */
@@ -114,7 +115,7 @@
 .pf-legend .sw.refunded { background: repeating-linear-gradient(135deg, var(--paper-line) 0 3px, var(--paper) 3px 6px); }
 
 /* tables */
-.pf-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.pf-scroll { position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .pf-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .pf-table th { padding: 8px 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pf-mute); text-align: left; white-space: nowrap; }
 .pf-table td { padding: 11px 10px; border-top: 1px solid var(--pf-line); vertical-align: top; white-space: nowrap; }
@@ -161,7 +162,7 @@
 .pf-details summary { font-weight: 800; font-size: 18px; cursor: pointer; }
 .pf-details p, .pf-details ul { margin: 10px 0 0; font-size: 15px; line-height: 1.55; max-width: 75ch; }
 .pf-details ul { padding-left: 1.2em; }
-.pf-events { list-style: none; padding: 0 !important; max-height: 420px; overflow: auto; font-family: var(--mono); font-size: 12.5px !important; line-height: 1.6 !important; max-width: none !important; }
+.pf-events { position: relative; list-style: none; padding: 0 !important; max-height: 420px; overflow: auto; font-family: var(--mono); font-size: 12.5px !important; line-height: 1.6 !important; max-width: none !important; }
 .pf-events li { padding: 2px 0; border-bottom: 1px solid var(--pf-line); overflow-wrap: anywhere; }
 
 /* how it works */
