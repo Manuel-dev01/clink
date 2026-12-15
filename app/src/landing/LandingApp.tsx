@@ -276,9 +276,9 @@ export function LandingApp() {
               <h2 id="lp-hosts-title" className="lp-display">
                 You run the room. We run the payouts.
               </h2>
-              <p className="lp-hosts-lede">Paste in your questions, set the prize per right answer, plug in the projector. Start, Reveal, Next.</p>
+              <p className="lp-hosts-lede">Type in your questions, set the prize per right answer, plug in the projector. Start, Reveal, Next.</p>
               <a className="c-btn lp-btn-light" href="/host">
-                Open the host console <ArrowIcon size={18} />
+                Create a show <ArrowIcon size={18} />
               </a>
             </div>
             <figure className="lp-console">

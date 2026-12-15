@@ -1,0 +1,2 @@
+# Scripts run in Linux containers and on the VPS: keep LF, also in Windows checkouts.
+*.sh text eol=lf

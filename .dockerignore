@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+.git
+.local
+.claude
+**/*.env
+**/.env
+**/*.sqlite*
+keys
+research
+MASTER_PROMPT.md
+PLAN.md
+RESEARCH.md
+**/*.tsbuildinfo

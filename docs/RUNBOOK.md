@@ -21,19 +21,29 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Balances | `npx tsx scripts/balance.ts <ckt1…> [ckt1…]` | CKB and live cell count |
 | Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev`; escrow: set `ESCROW=true` (+ `SPONSOR_RPC`, `SPONSOR_AUTOPAY`, see `.env.example`) | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
 | App | `npm -w app run dev` | http://127.0.0.1:5173, COOP/COEP/CORP set by Vite; proxies `/api` and `/ws` to `GBAM_SERVER` (default http://127.0.0.1:8787) |
-| Host console | http://127.0.0.1:5173/host | token = `HOST_TOKEN` |
-| Server tests | `npm -w server test` | commit–reveal tests (`server/src/commit.test.ts`) |
+| Host a show | http://127.0.0.1:5173/host | no password; the room's key stays in that browser. Operator console for every show: `/host?operator`, token = `HOST_TOKEN` |
+| Server tests | `npm -w server test` | 38 tests: commit–reveal, escrow, rooms, onboarding retries, RPC proxy, reports |
 | Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `ClinkBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
 | Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
 | Sponsor → hub channel (once) | `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'` then `… open_channel '{"pubkey":"<hub pubkey>","funding_amount":"0x45d964b800","public":false}'` (3,000 CKB) | wait for `ChannelReady` in `list_channels`; hub auto-accepts |
 | Robustness bots | `bots.ts <showId> 2 … --reload-at 2 \| --kill-at 2:ws-reveal --return-after 5 \| --hide-at 3:15 \| --dup-tab \| --wallet-cashout` | each scenario logs measured times as `[scenario]` lines (PAYMENTS.md "Robustness runs") |
 | Cut the hub link | `npx tsx scripts/bots/flaky-hub.ts`, server with `HUB_RPC=http://127.0.0.1:8247` and `HUB_PUBLIC_ADDR=/ip4/127.0.0.1/tcp/8249/ws/p2p/<peer id>`, then `curl -X POST "127.0.0.1:8246/down?what=p2p\|all&secs=20"` | simulates an unreachable / restarting hub without touching it |
+| Slow line: CKB RPC proxy | `npx tsx server/src/ckbProxy.ts`, then `CKB_NODE_RPC_URL=http://127.0.0.1:8115 scripts/run-node.sh hub` | needed when opens fail with "error decoding response body" (SPIKES.md R2). `CKB_PROXY_LOG=all` logs every call |
 | Second stack | server `PORT=8798 DB_PATH=…`, app `GBAM_SERVER=http://127.0.0.1:8798 npx vite --port 5184`, bots `GBAM_APP=http://127.0.0.1:5184`, e2e `GBAM_API=http://127.0.0.1:8798` | next to a running dev stack (same hub) |
 
 Local limits: phones can't use it (needs HTTPS + WSS). See §2.
 
-TODO(owner): docker compose (hub, sponsor, 2 bots, server, app), per MASTER_PROMPT §5. Not built.
+### 1b. The same with docker compose
+
+**Not run yet** (Dec 15): the files pass `docker compose config` and `bash -n`, nothing more. TODO(owner): remove this line after a real run.
+
+| Step | Command | Notes |
+|---|---|---|
+| Start | `docker compose -f infra/docker/compose.yml up --build` | x86_64. First run makes its own testnet keys, claims 10,000 testnet CKB each for hub, treasury and sponsor, and opens the sponsor's channel |
+| Host | http://127.0.0.1:8787/host | the server also serves the built app |
+| 2 bot players | `docker compose -f infra/docker/compose.yml run --rm bots <showId> 2 --key content/warmup.json` | load the "Warm-up round" sample when you create the show |
+| Stop | `docker compose -f infra/docker/compose.yml down` | keeps keys and data. `down -v` deletes them, and the testnet CKB with them |
 
 ## 2. Deploy to a VPS (as done on Dec 13, 2026)
 
@@ -113,11 +123,15 @@ systemctl restart gbam-server        # hub restart only if its config changed
 4. `server/.env`: `ESCROW=true`, `SPONSOR_RPC=http://127.0.0.1:8237`, `SPONSOR_AUTOPAY=true` (optional: `ESCROW_COVER_WINNERS`, `ESCROW_TRANCHE_CKB`). `systemctl restart gbam-server`.
 5. Check: create a test show in /host → within a second `curl https://APP_DOMAIN/api/shows/<id>` shows `"escrow": {…, "locked": true}`; End it → proof page shows every tranche cancelled; the sponsor's `list_channels` `local_balance` is unchanged.
 
+6. Refill: each question that pays out moves its whole tranche (default 100 CKB) from the sponsor to the hub. When the sponsor runs low, new shows say "Prize pool not funded yet". `npx tsx scripts/refill-sponsor.ts <ckb>` pays it back from the hub over the same channel (tested locally, 10 CKB).
+
 ## 3. Run a show
 
 | URL | Who |
 |---|---|
-| `/host` | Host console. Paste `HOST_TOKEN`. Create show (title, question set (bundled `content/warmup.json`, `content/ckb-fiber.json`, or edited JSON), prize, seconds per question, max players), Start, Reveal, Next, End. Live metrics + payout feed |
+| `/host` | Open and run a show, no password. Type the questions, or load a sample, or paste JSON; set prize, seconds per question and player cap; Create, share the player link, Start, Reveal, Next, Finish (or End now). Live metrics, payout feed, CSV and report. Limits: `ROOM_*` in `server/.env` |
+| `/host` → private host link | The same controls on another device. Keep it private: whoever has it can run the show |
+| `/host?operator` | Operator console. Paste `HOST_TOKEN`. Sees and controls every show, without the room limits |
 | `/screen/<id>` | Big screen / projector: join QR, question, reveal, leaderboard |
 | `/s/<id>` | Players join here (QR on the screen) |
 | `/proof/<id>` | Public proof page: commitment and its check, show numbers, every payout with preimage check, grant/channel/close txs, event log |
@@ -146,6 +160,7 @@ Failure handling: see docs/PAYMENTS.md. Hub down → `systemctl restart gbam-hub
 | Open stuck in `AwaitingChannelReady` after the player closed the tab; `abandon_channel` refused | Funding already on-chain; only the player's `channel_ready` is missing | Server parks it (no retry, no slot held); it becomes ready when the player's node returns | commit `4f243b0`, `server/src/onboarding.ts:165-176` |
 | After a server restart, players of an ended show can't get back to their winnings / Cash out | `join` rejected everyone once a show had ended | Existing players may reconnect after the end (`server/src/show.ts:113`) | commit `4f243b0` |
 | Grant wave fails | Treasury empty or RPC error | Server re-queues the batch; balance check on next hello skips players already funded. Check treasury in /host (`/api/host/treasury`) | `server/src/onboarding.ts:133-138` |
+| Opens fail: `Failed to call CKB RPC … error decoding response body` | fnn downloads the 2.3 MB genesis block for every funding and gives up after 10 s | `gbam-ckb-proxy` keeps it in memory; check `systemctl status gbam-ckb-proxy` and that the hub runs with `CKB_NODE_RPC_URL=http://127.0.0.1:8115` | SPIKES.md R2 |
 | Opens slow (minutes) | Hub builds funding txs one at a time (`UpdateChannelFunding` 15.5–20.6 s each); public CKB RPC 0.36–1.1 s per call from the laptop | Start the lobby early; returning players keep channels. TODO(owner): re-measure RPC latency from the VPS | SPIKES.md S4 |
 
 ## 5. Numbers measured so far (Dec 13)

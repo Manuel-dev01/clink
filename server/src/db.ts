@@ -167,6 +167,8 @@ function addColumn(table: string, column: string, decl: string) {
 }
 // Scheduled start shown to the room as a countdown (UTC ms). Informational: the host still starts.
 addColumn("shows", "starts_at", "INTEGER");
+// Self-serve rooms (rooms.ts): sha256 of the room's host key. NULL = created by the operator.
+addColumn("shows", "host_key_hash", "TEXT");
 
 export function tx<T>(fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");

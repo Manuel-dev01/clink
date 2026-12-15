@@ -56,5 +56,21 @@ export const config = {
   sponsorRpc: env("SPONSOR_RPC", "http://127.0.0.1:8237"),
   /** Demo path: the server pays the tranche invoices from the sponsor node. Off = a third party pays them. */
   sponsorAutopay: env("SPONSOR_AUTOPAY", "true") === "true",
+
+  /** Self-serve rooms (rooms.ts): anyone can open a show at /host, within these limits. */
+  rooms: {
+    enabled: env("PUBLIC_ROOMS", "true") === "true",
+    maxQuestions: Number(env("ROOM_MAX_QUESTIONS", "10")),
+    maxPrizeCkb: Number(env("ROOM_MAX_PRIZE_CKB", "10")),
+    maxPlayers: Number(env("ROOM_MAX_PLAYERS", "20")),
+    /** Public rooms in the lobby or running at once, and created per day. */
+    maxOpen: Number(env("ROOM_MAX_OPEN", "4")),
+    maxPerDay: Number(env("ROOM_MAX_PER_DAY", "40")),
+    perIpHour: Number(env("ROOM_PER_IP_HOUR", "5")),
+    maxAheadHours: Number(env("ROOM_MAX_AHEAD_HOURS", "12")),
+    /** Close a room not started this long after creation (or its scheduled start), or stuck on a question. */
+    lobbyHours: Number(env("ROOM_LOBBY_HOURS", "2")),
+    stalledMins: Number(env("ROOM_STALLED_MINS", "30")),
+  },
 };
 export const SHANNONS_PER_CKB = CKB;

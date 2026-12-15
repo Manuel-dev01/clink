@@ -14,7 +14,7 @@ Live deployment: https://clink.45-32-179-191.sslip.io (app) and `hub.45-32-179-1
 | Show server | Node + TypeScript (Fastify, @fastify/websocket), run with `tsx`. Show engine, grant batcher, channel-open queue, payout engine, event log, HTTP API, WebSocket | VPS, `127.0.0.1:8787`, systemd `gbam-server` | `server/src/main.ts` |
 | Hub | fnn v0.10.1. Opens one-way channels to players, pays their invoices | VPS, systemd `gbam-hub`; P2P `0.0.0.0:8228`; RPC `127.0.0.1:8227` | `infra/fnn/hub.prod.yml`, `server/src/hub.ts` |
 | Treasury | A plain secp256k1 testnet key (not an fnn node). Signs batched reserve-grant txs; also used to top up the hub in separate cells | Key file `/opt/gbam/.secrets/treasury.key`, read by the server | `server/src/ckb.ts:33` (`sendGrantTx`), `scripts/lib/grant.ts` |
-| Sponsor fnn + escrow | **Planned, being built in parallel; not in this branch.** Plan: sponsor pays one hold invoice per round with the answer-key commitment in its description; hub settles used rounds, cancels the rest (refund). Hub RPC wrappers exist but are unused: `server/src/hub.ts:93` `settleInvoice`, `:94` `cancelInvoice`. Local config only: `infra/fnn/sponsor.local.yml` (RPC 8237, P2P 8238, WS 8239) | TODO(owner): describe once escrow lands | |
+| Sponsor fnn + escrow | A second fnn v0.10.1 in the sponsor's role (run by us in our shows). Pays one hold invoice per question, each with the answer-key commitment in its description; the hub settles questions that paid out and cancels the rest (refund). Details: docs/PAYMENTS.md "Sponsor escrow" | VPS, systemd `gbam-sponsor`, P2P and RPC on 127.0.0.1 only. Local: RPC 8237, P2P 8238, WS 8239 | `server/src/escrow.ts`, `infra/fnn/sponsor.prod.yml`, `infra/fnn/sponsor.local.yml` |
 | nginx | TLS (Let's Encrypt via certbot standalone). App domain: static app + COOP/COEP/CORP headers, proxies `/api/` and `/ws` to 8787. Hub domain: WSS terminated and proxied to fnn `127.0.0.1:8228` | VPS, nginx 1.24.0 (Ubuntu package) | `infra/nginx/gbam.conf` |
 | CKB testnet RPC | Public endpoints `https://testnet.ckbapp.dev/`, `https://testnet.ckb.dev/rpc`. Browser nodes get one of them round-robin from `/api/config`; server and hub use `testnet.ckbapp.dev` | Public (Cloudflare-fronted, SPIKES.md S4) | `server/src/config.ts:26-28`, `infra/fnn/hub.prod.yml` (`ckb.rpc_url`) |
 
@@ -49,7 +49,7 @@ flowchart LR
   FN -- "HTTPS JSON-RPC" --> CKB
   HUB --> CKB
   SV -- "grant txs, balances" --> CKB
-  SP["sponsor fnn (planned, TODO)"] -. "hold invoices" .-> HUB
+  SP["sponsor fnn"] -- "hold invoices (prize pool)" --> HUB
 ```
 
 ## 3. Flows
@@ -208,7 +208,10 @@ Limits on the player side:
 - One wallet per browser profile: a Web Lock `gbam-wallet` stops a second tab starting the node (`PlayerApp.tsx:48`).
 
 Operator-side secrets:
-- Host console uses a shared `HOST_TOKEN` (Bearer) (`server/src/main.ts:41-43`).
+- Hosting (`server/src/rooms.ts`): anyone can open a room at `/host`. The server returns a random host key once and stores only its SHA-256; the key runs that room and no other. The browser keeps it in localStorage (`clink-rooms`), and the private host link carries it after `#`, which browsers don't send to servers. Losing both means losing control of the room.
+- Public rooms are paid from our testnet wallets, so they are capped (`ROOM_*` in `server/.env.example`): size, prize, players, rooms open at once, rooms per day, rooms per IP per hour. Rooms nobody runs are ended, which refunds their prize pool. `PUBLIC_ROOMS=false` switches self-serve off.
+- A host can play in their own room and knows the answers. With testnet prizes nothing is lost; with real money this needs its own control.
+- The operator console (`/host?operator`) uses `HOST_TOKEN` (Bearer), which controls every show.
 - Hub RPC is never proxied (`infra/nginx/gbam.conf` header comment).
 
 Everything is CKB testnet; prizes have no monetary value.

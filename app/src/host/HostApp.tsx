@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getJson, postJson, type ShowState, type StateMsg } from "../lib/api";
 import { ckb, ms, pct, short } from "../lib/format";
 import { Live, type Msg } from "../lib/ws";
@@ -8,13 +8,88 @@ import { fmtCountdown, untilStart } from "../lib/countdown";
 import ckbFiber from "../../../content/ckb-fiber.json";
 import warmup from "../../../content/warmup.json";
 import { Reports } from "./Reports";
+import { QuestionEditor, blankQ, fromDraft, problem, toDraft, type DraftQ } from "./QuestionEditor";
+import { clearDraft, hostLink, loadDraft, myRooms, saveDraft, saveRoom, takeKeyFromUrl, type Room } from "./rooms";
 
 const SAMPLES: Record<string, { title: string; prizeCkb: number; questionSecs: number; questions: unknown[] }> = {
   "CKB & Fiber basics": ckbFiber,
   "Warm-up round": warmup,
 };
 
+/**
+ * /host: open a room and run it, no account. Each room has its own host key, kept in this browser.
+ * /host?operator: the operator's console (HOST_TOKEN), which sees and controls every show.
+ */
 export function HostApp() {
+  return new URLSearchParams(location.search).has("operator") ? <OperatorApp /> : <RoomsApp />;
+}
+
+function RoomsApp() {
+  const [rooms, setRooms] = useState<Room[]>(() => {
+    const fromLink = takeKeyFromUrl();
+    const saved = myRooms();
+    return fromLink && !saved.some((r) => r.id === fromLink.id) ? [fromLink, ...saved] : saved;
+  });
+  const [sel, setSel] = useState<string | null>(() => new URLSearchParams(location.search).get("show"));
+  const room = rooms.find((r) => r.id === sel);
+
+  function open(id: string | null) {
+    setSel(id);
+    history.replaceState(null, "", id ? `/host?show=${id}` : "/host"); // a reload comes back to the same room
+    window.scrollTo(0, 0);
+  }
+
+  return (
+    <div className="hc">
+      <header className="hc-bar">
+        <a href="/" aria-label="Clink! home">
+          <Wordmark size={22} />
+        </a>
+        <span className="hc-bar-host">Host</span>
+        {rooms.length > 0 && (
+          <label className="hc-pick">
+            <span className="hc-sr">Your rooms</span>
+            <select className="hc-input hc-select" value={room ? room.id : ""} onChange={(e) => open(e.target.value || null)}>
+              <option value="">+ New show</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title} · {r.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </header>
+      {sel && !room ? (
+        <div className="hc-main" role="alert">
+          <h1 className="hc-h serif">You need the host link</h1>
+          <p className="hc-p">This browser didn't open show {sel}, so it can't run it. Open the private host link you saved, or go back to the browser you created the show in.</p>
+          <div className="hc-actions">
+            <button className="c-btn" onClick={() => open(null)}>
+              Create a new show
+            </button>
+            <a className="c-btn ghost" href={`/s/${sel}`}>
+              Join as a player
+            </a>
+          </div>
+        </div>
+      ) : room ? (
+        <Control key={room.id} id={room.id} token={room.key} hostUrl={hostLink(room.id, room.key)} />
+      ) : (
+        <Create
+          onCreated={(id, title, key) => {
+            const r = { id, title, key: key!, at: Date.now() };
+            saveRoom(r);
+            setRooms((all) => [r, ...all.filter((x) => x.id !== id)]);
+            open(id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function OperatorApp() {
   const [token, setToken] = useState(() => localStorage.getItem("gbam-host-token") ?? "");
   const [authed, setAuthed] = useState(false);
   const [shows, setShows] = useState<ShowState[]>([]);
@@ -172,61 +247,77 @@ const SCHEDULE_NOTE = "Players and the big screen see a countdown. It never star
 
 // ---------------------------------------------------------------- set up (new show)
 
-interface Preview {
-  error?: string;
-  rows: { text: string; answer: string | null; problem: string | null }[];
+interface Limits {
+  enabled: boolean;
+  maxQuestions: number;
+  maxPrizeCkb: number;
+  maxPlayers: number;
 }
+const OPERATOR_LIMITS: Limits = { enabled: true, maxQuestions: 100, maxPrizeCkb: 1_000_000, maxPlayers: 200 };
+const ROOM_LIMITS: Limits = { enabled: true, maxQuestions: 10, maxPrizeCkb: 10, maxPlayers: 20 }; // until the server's own arrive
 
-/** Same checks the server runs on create (server/src/commit.ts), shown per question before sending. */
-function preview(json: string): Preview {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch (e) {
-    return { error: `Not valid JSON: ${(e as Error).message}`, rows: [] };
-  }
-  if (!Array.isArray(raw) || raw.length === 0) return { error: "Questions must be a non-empty array.", rows: [] };
-  return {
-    rows: raw.map((q) => {
-      const { text, choices, answer } = (q ?? {}) as { text?: unknown; choices?: unknown; answer?: unknown };
-      const t = typeof text === "string" ? text.trim() : "";
-      const okChoices = Array.isArray(choices) && choices.length >= 2 && choices.length <= 4 && choices.every((c) => typeof c === "string");
-      const okAnswer = okChoices && Number.isInteger(answer) && (answer as number) >= 0 && (answer as number) < (choices as string[]).length;
-      const problem = !t ? "text missing" : !okChoices ? "needs 2–4 string choices" : !okAnswer ? "bad answer index" : null;
-      return { text: t || "(no text)", answer: okAnswer ? (choices as string[])[answer as number] : null, problem };
-    }),
-  };
-}
-
-function Create({ token, onCreated }: { token: string; onCreated: (id: string) => void }) {
-  const [title, setTitle] = useState("Clink! testnet show");
-  const [prize, setPrize] = useState(10);
-  const [secs, setSecs] = useState(12);
-  const [maxPlayers, setMax] = useState(40);
-  const [startAt, setStartAt] = useState("");
-  const [json, setJson] = useState(JSON.stringify(ckbFiber.questions, null, 1));
+/** With a token: the operator's form. Without: anyone opening a room, within the server's limits. */
+function Create({ token, onCreated }: { token?: string; onCreated: (id: string, title: string, hostKey?: string) => void }) {
+  const [draft] = useState(() => (token ? null : loadDraft())); // what this browser had typed before a reload
+  const [title, setTitle] = useState(draft?.title ?? (token ? "Clink! testnet show" : ""));
+  const [prize, setPrize] = useState(draft?.prize ?? 10);
+  const [secs, setSecs] = useState(draft?.secs ?? 15);
+  const [maxPlayers, setMax] = useState(draft?.maxPlayers ?? (token ? 40 : 20));
+  const [startAt, setStartAt] = useState(draft?.startAt ?? "");
+  const [qs, setQs] = useState<DraftQ[]>(() => draft?.qs ?? [blankQ()]);
+  const [json, setJson] = useState<string | null>(null); // the JSON box's text while it's being edited
+  const [jsonErr, setJsonErr] = useState("");
   const [err, setErr] = useState("");
-  const pv = useMemo(() => preview(json), [json]);
-  const toFix = pv.rows.filter((r) => r.problem).length;
-  const nq = pv.rows.length;
+  const [busy, setBusy] = useState(false);
+  const [limits, setLimits] = useState<Limits>(token ? OPERATOR_LIMITS : ROOM_LIMITS);
+  useEffect(() => {
+    if (!token) getJson<Limits>("/api/rooms/limits").then(setLimits).catch(() => {});
+  }, [token]);
+  useEffect(() => {
+    if (!token) saveDraft({ title, prize, secs, maxPlayers, startAt, qs });
+    setErr(""); // the form changed, so the last complaint may no longer be true
+  }, [token, title, prize, secs, maxPlayers, startAt, qs]);
+  const toFix = qs.filter((q) => problem(q)).length;
+  const nq = qs.length;
 
   function loadSample(name: string) {
     const s = SAMPLES[name];
     if (!s) return;
     setTitle(s.title);
-    setPrize(s.prizeCkb);
+    setPrize(Math.min(s.prizeCkb, limits.maxPrizeCkb));
     setSecs(s.questionSecs);
-    setJson(JSON.stringify(s.questions, null, 1));
+    setQs(toDraft(s.questions).slice(0, limits.maxQuestions));
+    setJson(null);
+    setJsonErr("");
+  }
+
+  function editJson(v: string) {
+    setJson(v);
+    try {
+      const raw = JSON.parse(v);
+      if (!Array.isArray(raw) || raw.length === 0) throw new Error("it needs to be a list of questions");
+      setQs(toDraft(raw));
+      setJsonErr("");
+    } catch (e) {
+      setJsonErr(`Can't read that yet: ${(e as Error).message}`);
+    }
   }
 
   async function create() {
+    if (!title.trim()) return setErr("Give your show a title");
+    if (jsonErr) return setErr("Fix the JSON box, or load a sample");
+    const at = qs.findIndex((q) => problem(q));
+    if (at >= 0) return setErr(`Question ${at + 1}: ${problem(qs[at])!.toLowerCase()}`);
+    setBusy(true);
     try {
-      const questions = JSON.parse(json);
       const startsAt = fromLocalInput(startAt);
-      const r = await postJson<StateMsg>("/api/host/shows", { title, questions, prizeCkb: prize, questionSecs: secs, maxPlayers, ...(startsAt != null ? { startsAt } : {}) }, token);
-      onCreated(r.show.id);
+      const body = { title, questions: fromDraft(qs), prizeCkb: prize, questionSecs: secs, maxPlayers, ...(startsAt != null ? { startsAt } : {}) };
+      const r = await postJson<StateMsg & { hostKey?: string }>(token ? "/api/host/shows" : "/api/rooms", body, token);
+      if (!token) clearDraft();
+      onCreated(r.show.id, r.show.title, r.hostKey);
     } catch (e) {
       setErr((e as Error).message);
+      setBusy(false);
     }
   }
 
@@ -237,7 +328,7 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
         <main className="hc-main">
           <h2 className="hc-h serif">Set up the show</h2>
           <Field label="Show title">
-            <input className="hc-input" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input className="hc-input" name="title" placeholder="Friday night quiz" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <div className="hc-grid">
             <Field label="Sample set" hint="Fills the title, prize, timer and questions">
@@ -252,15 +343,15 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
             </Field>
             <Field label="Prize per right answer" hint="Everyone who gets it right is paid this">
               <span className="hc-suffix">
-                <input className="hc-input" type="number" min={1} value={prize} onChange={(e) => setPrize(Number(e.target.value))} />
+                <input className="hc-input" type="number" min={1} max={limits.maxPrizeCkb} value={prize} onChange={(e) => setPrize(Number(e.target.value))} />
                 <span aria-hidden>CKB</span>
               </span>
             </Field>
             <Field label="Seconds per question">
               <input className="hc-input" type="number" min={5} max={60} value={secs} onChange={(e) => setSecs(Number(e.target.value))} />
             </Field>
-            <Field label="Player cap">
-              <input className="hc-input" type="number" min={1} max={200} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
+            <Field label="Player cap" hint={token ? undefined : `Up to ${limits.maxPlayers} on testnet`}>
+              <input className="hc-input" type="number" min={1} max={limits.maxPlayers} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
             </Field>
             <Field label="Scheduled start (optional, your local time)" hint={SCHEDULE_NOTE} className="hc-span">
               <input className="hc-input" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
@@ -269,50 +360,35 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
 
           <div className="hc-qhead">
             <h3 className="hc-h3">Questions</h3>
-            <span className="hc-mute">{pv.error ? "can't read the JSON" : toFix ? `${nq - toFix} ready · ${toFix} to fix` : `${nq} ready`}</span>
+            <span className="hc-mute">{toFix ? `${nq - toFix} ready · ${toFix} to finish` : `${nq} ready`}</span>
           </div>
-          {pv.error ? (
-            <p className="hc-err" role="alert">
-              {pv.error}
-            </p>
-          ) : (
-            <div className="hc-table" role="table" aria-label="Questions preview">
-              <div className="hc-tr hc-th" role="row">
-                <span role="columnheader">#</span>
-                <span role="columnheader">Question</span>
-                <span role="columnheader">Right answer</span>
-                <span role="columnheader">Check</span>
-              </div>
-              {pv.rows.map((r, i) => (
-                <div key={i} className={`hc-tr${r.problem ? " bad" : ""}`} role="row">
-                  <span role="cell" className="hc-mute">
-                    {i + 1}
-                  </span>
-                  <span role="cell" className="hc-ell">
-                    {r.text}
-                    {r.problem && <span className="hc-tr-err">Question {i + 1}: {r.problem}</span>}
-                  </span>
-                  <span role="cell" className="hc-ell hc-soft">
-                    {r.answer ?? "—"}
-                  </span>
-                  <span role="cell" className={r.problem ? "hc-st bad" : "hc-st ok"}>
-                    {r.problem ? <CrossIcon size={11} /> : <CheckIcon size={12} colour="currentColor" />}
-                    {r.problem ? "Fix" : "OK"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          <label className="hc-field">
-            <span className="hc-label">Questions (JSON: text, choices[2–4], answer index)</span>
-            <textarea className="hc-input hc-code" rows={14} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} />
-          </label>
+          <QuestionEditor
+            value={qs}
+            max={limits.maxQuestions}
+            onChange={(v) => {
+              setQs(v);
+              setJson(null);
+              setJsonErr("");
+            }}
+          />
+          <details className="hc-adv">
+            <summary>Paste questions as JSON</summary>
+            <label className="hc-field">
+              <span className="hc-label">A list of: text, choices (2 to 4), answer (0 is the first choice)</span>
+              <textarea className="hc-input hc-code" rows={10} value={json ?? JSON.stringify(fromDraft(qs), null, 1)} onChange={(e) => editJson(e.target.value)} spellCheck={false} />
+            </label>
+            {jsonErr && (
+              <p className="hc-err" role="alert">
+                {jsonErr}
+              </p>
+            )}
+          </details>
         </main>
 
         <aside className="hc-side">
           <div className="hc-k">Most the show can pay out</div>
           <div className="hc-sum">
-            <span>{nq} questions</span>
+            <span>{nq} {nq === 1 ? "question" : "questions"}</span>
             <span className="hc-mute">×</span>
             <span>{ckb(Math.round(prize * 1e8))} CKB</span>
             <span className="hc-mute">×</span>
@@ -322,16 +398,17 @@ function Create({ token, onCreated }: { token: string; onCreated: (id: string) =
             {ckb(Math.round(nq * prize * maxPlayers * 1e8))}
             <span>CKB</span>
           </div>
-          <p className="hc-p">If every player gets every question right. Each right answer pays {ckb(Math.round(prize * 1e8))} CKB about a second after the reveal.</p>
+          <p className="hc-p">If every player gets every question right. Each right answer pays {ckb(Math.round(prize * 1e8))} CKB about a second after the reveal. {token ? "" : "Prizes are testnet CKB with no cash value, and we fund them."}</p>
           <div className="hc-rule" />
           <div className="hc-k">The answer key</div>
           <p className="hc-p">
             Creating the show publishes a commitment to the answer key: sha256(questions + answers + secret salt). The salt and key are revealed when the show ends, and the proof page checks them.
           </p>
           <div className="hc-side-foot">
-            <button className="c-btn hc-wide" onClick={create}>
-              Create show and publish commitment
+            <button className="c-btn hc-wide" onClick={create} disabled={busy || !limits.enabled}>
+              {busy ? "Creating your show…" : "Create show"}
             </button>
+            {!limits.enabled && <p className="hc-p">Opening new rooms is switched off right now.</p>}
             {err && (
               <p className="hc-err" role="alert">
                 {err}
@@ -367,7 +444,7 @@ interface FeedItem {
   reason: string | null;
 }
 
-function Control({ id, token }: { id: string; token: string }) {
+function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: string }) {
   const [st, setSt] = useState<StateMsg | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
@@ -529,6 +606,15 @@ function Control({ id, token }: { id: string; token: string }) {
                 </div>
               </div>
               {s.players > s.ready && <p className="hc-p">{s.players - s.ready} still getting ready.</p>}
+              <div className="hc-rule" />
+              <div className="hc-invite">
+                <div className="hc-k">Invite players</div>
+                <div className="hc-url" data-host="join-url">{joinUrl}</div>
+                <p className="hc-small hc-mute">Ask them to open it about 10 minutes early. Setup takes a few minutes the first time.</p>
+                <div className="hc-actions">
+                  <CopyButton text={joinUrl} label="Copy player link" />
+                </div>
+              </div>
               {links}
             </>
           )}
@@ -551,6 +637,15 @@ function Control({ id, token }: { id: string; token: string }) {
             </>
           )}
           {s.status === "running" && links}
+          {hostUrl && (s.status === "lobby" || s.status === "running") && (
+            <div className="hc-invite">
+              <div className="hc-k">Your private host link</div>
+              <p className="hc-small hc-mute">Opens these controls on another device. Anyone with it can run this show, so don't share it with players.</p>
+              <div className="hc-actions">
+                <CopyButton text={hostUrl} label="Copy host link" quiet />
+              </div>
+            </div>
+          )}
           <Reports showId={s.id} token={token} />
           <Payouts stats={stats} feed={feed} />
         </aside>
@@ -567,7 +662,7 @@ function ReadyCheck({ s, now }: { s: ShowState; now: number }) {
     <>
       <h2 className="hc-h serif">Ready check</h2>
       <div className="hc-checks">
-        <Check ok title={`${s.total} questions, answer key committed`} aside={<span className="mono">{short(s.commitment, 4)}</span>}>
+        <Check ok title={`${s.total} ${s.total === 1 ? "question" : "questions"}, answer key committed`} aside={<span className="mono">{short(s.commitment, 4)}</span>}>
           <span className="mono hc-break">commitment {s.commitment}</span>
         </Check>
         {e?.tranches > 0 ? (
@@ -842,11 +937,11 @@ function Payouts({ stats, feed }: { stats: Stats | null; feed: FeedItem[] }) {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label = "Copy link", quiet = false }: { text: string; label?: string; quiet?: boolean }) {
   const [done, setDone] = useState<"" | "ok" | "fail">("");
   return (
     <button
-      className="c-btn sm"
+      className={`c-btn sm${quiet ? " ghost" : ""}`}
       onClick={() =>
         navigator.clipboard
           ?.writeText(text)
@@ -854,7 +949,7 @@ function CopyButton({ text }: { text: string }) {
           .catch(() => setDone("fail")) ?? setDone("fail")
       }
     >
-      <span aria-live="polite">{done === "ok" ? "Copied" : done === "fail" ? "Copy failed" : "Copy link"}</span>
+      <span aria-live="polite">{done === "ok" ? "Copied" : done === "fail" ? "Copy failed" : label}</span>
     </button>
   );
 }

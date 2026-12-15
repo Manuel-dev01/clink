@@ -189,3 +189,68 @@ test("cheer: only paid winners in the show, broadcast as name + coin key", () =>
   assert.throws(() => cheer(id, pk(9999), 0, lim), /not in this show/);
   assert.throws(() => cheer(id, pk(3002), -1, lim), /bad question/);
 });
+
+// ---------------------------------------------------------------- self-serve rooms (rooms.ts)
+
+const { canHost, checkRoom, closeAbandonedRooms, createRoom } = await import("./rooms.ts");
+const { config } = await import("./config.ts");
+const room = (over = {}) => ({ title: "My room", questions: QS, prizeCkb: 10, questionSecs: 15, maxPlayers: 20, ...over });
+
+test("a room's host key runs that room only; the operator's token runs any", () => {
+  const a = createRoom(room(), "1.1.1.1");
+  const b = createRoom(room(), "1.1.1.2");
+  assert.ok(canHost(a.hostKey, getShow(a.show.id)));
+  assert.ok(!canHost(a.hostKey, getShow(b.show.id)));
+  assert.ok(!canHost(a.hostKey)); // operator-only endpoints
+  assert.ok(!canHost("", getShow(a.show.id)));
+  assert.ok(canHost(config.hostToken, getShow(a.show.id)) && canHost(config.hostToken));
+  const own = createShow({ title: "operator", questions: QS }); // no key: the operator only
+  assert.ok(!canHost(a.hostKey, own) && !canHost("null", own));
+  // Neither the key nor its hash is in what players receive, and the key itself isn't stored.
+  const seen = JSON.stringify(publicState(getShow(a.show.id)!));
+  assert.ok(!seen.includes(a.hostKey) && !seen.includes(getShow(a.show.id)!.host_key_hash!));
+  assert.ok(!JSON.stringify(getShow(a.show.id)).includes(a.hostKey));
+  db.prepare("UPDATE shows SET status = 'ended' WHERE host_key_hash IS NOT NULL").run();
+});
+
+test("room settings are checked", () => {
+  assert.equal(checkRoom(room({ title: "  Hi " })).title, "Hi");
+  const bad: [object, RegExp][] = [
+    [{ title: " " }, /title/],
+    [{ questions: [] }, /at least one/],
+    [{ questions: Array(config.rooms.maxQuestions + 1).fill(QS[0]) }, /at most/],
+    [{ questions: [{ text: "a?", choices: ["x", " "], answer: 0 }] }, /Question 1: an answer is blank/],
+    [{ questions: [{ text: "a?", choices: ["x", "y"], answer: 2 }] }, /right answer/],
+    [{ questions: [null] }, /write the question/],
+    [{ prizeCkb: 0 }, /prize/],
+    [{ prizeCkb: -5 }, /prize/],
+    [{ prizeCkb: 1e9 }, /prize/],
+    [{ prizeCkb: "10" }, /prize/],
+    [{ questionSecs: 1 }, /Seconds/],
+    [{ maxPlayers: 5000 }, /player cap/],
+    [{ startsAt: Date.now() + 48 * 3600_000 }, /within the next/],
+  ];
+  for (const [over, why] of bad) assert.throws(() => checkRoom(room(over) as never), (e: Error) => e instanceof ShowError && why.test(e.message), JSON.stringify(over));
+});
+
+test("room limits: per address, and rooms open at once", () => {
+  for (let i = 0; i < config.rooms.perIpHour; i++) {
+    const r = createRoom(room(), "2.2.2.2");
+    db.prepare("UPDATE shows SET status = 'ended' WHERE id = ?").run(r.show.id);
+  }
+  assert.throws(() => createRoom(room(), "2.2.2.2"), /last hour/);
+  const ids = Array.from({ length: config.rooms.maxOpen }, (_, i) => createRoom(room(), `3.3.3.${i}`).show.id);
+  assert.throws(() => createRoom(room(), "4.4.4.4"), /in use/);
+  // Abandoned lobbies are closed after the grace time; scheduled ones wait for their start; the operator's are left alone.
+  const own = createShow({ title: "operator", questions: QS });
+  const later = Date.now() + config.rooms.lobbyHours * 3600_000 + 1000;
+  db.prepare("UPDATE shows SET starts_at = ? WHERE id = ?").run(later, ids[0]);
+  assert.deepEqual(closeAbandonedRooms(Date.now()), []);
+  assert.deepEqual(closeAbandonedRooms(later).sort(), ids.slice(1).sort());
+  assert.equal(getShow(own.id)!.status, "lobby");
+  assert.equal(getShow(ids[1])!.status, "ended");
+  // Pushing the start back again and again doesn't hold a room for ever.
+  const cap = Date.now() + (config.rooms.maxAheadHours + config.rooms.lobbyHours) * 3600_000 + 1000;
+  db.prepare("UPDATE shows SET starts_at = ? WHERE id = ?").run(cap + 3600_000, ids[0]);
+  assert.deepEqual(closeAbandonedRooms(cap), [ids[0]]);
+});

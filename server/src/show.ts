@@ -35,6 +35,7 @@ export interface ShowRow {
   ended_at: number | null;
   revealed_at: number | null;
   starts_at: number | null;
+  host_key_hash: string | null;
 }
 
 export const getShow = (id: string) => db.prepare("SELECT * FROM shows WHERE id = ?").get(id) as unknown as ShowRow | undefined;

@@ -17,19 +17,19 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Keep channel for next show | Built (button + returning-player path) | `server/src/onboarding.ts:76-80`; TODO(owner): a returning-player run on the VPS |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
 | Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
-| Host console, big screen | Live | `/host`, `/screen/:id` |
+| Host console, big screen | Live. Opening a room without a password (self-serve) is new: see ARCHITECTURE.md §9 | `/host`, `/screen/:id` |
 | Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §9 |
-| Sponsor node | Simulated when built: a real fnn, run by us (`infra/fnn/sponsor.local.yml`, local only). Not deployed to the VPS | TODO(owner) |
-| Sponsor escrow (hold invoice per round, settle used / cancel rest) | In progress, being built in parallel; not in this branch. `hub.settleInvoice` / `cancelInvoice` wrappers exist, unused (`server/src/hub.ts:93-94`) | TODO(owner): update when merged and run live |
+| Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |
+| Sponsor escrow (one hold invoice per question; settle if the question paid out, cancel the rest) | Live | `server/src/escrow.ts`; VPS shows `2b8d845b`, `086d8cf3` (docs/PAYMENTS.md) |
 | Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; name `Bot-N`, UA `ClinkBot`, counted as `bot` in stats, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
 | Real players on real devices | Not yet. TODO(owner): Show #0 (Dec 15), #1 (Dec 16), #2 (Dec 17) per validation/VALIDATION_KIT.md | |
 | Phones (Android Chrome, iPhone Safari) | Not tested (SPIKES.md S5 table empty) | TODO(owner) |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |
 | Uncooperative (force) close from the app | Not built in the UI | `app/src/player/node.ts:72` (cooperative only) |
-| Docker compose for local run | Not built | docs/RUNBOOK.md §1 |
+| Docker compose for local run | Written, not run yet | `infra/docker/`; docs/RUNBOOK.md §1b |
 | Own CKB node | Not built; uses public testnet RPC | `server/.env.example` |
 
 Notes:
-- The proof page carries its own short live-vs-mocked list (`app/src/proof/ProofApp.tsx:239-247`); it does not mention escrow yet. TODO(owner): keep the two in sync once escrow lands.
+- The proof page carries its own short live-vs-mocked list (`app/src/proof/ProofApp.tsx`, "Live vs mocked"); it says we run the sponsor's node ourselves.
 - VPS show `0902670f` numbers above were read from the live proof API on 2026-12-13 17:35 UTC: 4 joins, 3 reached Ready, 9 answers, 7 correct, 7/7 payouts by invoice, 0 retries, 1 cash-out.

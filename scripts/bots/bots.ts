@@ -82,7 +82,7 @@ function logHubPeer(bot: number, data: string) {
   scenario(`Bot-${bot + 1} server says hub sees its node: ${v}`);
 }
 
-const chromeArgs = ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
+const chromeArgs = ["--no-first-run", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", ...(process.env.CHROME_ARGS?.split(" ") ?? [])];
 let sharedBrowser: Browser | null = null;
 
 async function launchOne(i: number, opts: { join: boolean }) {

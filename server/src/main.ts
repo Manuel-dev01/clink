@@ -9,7 +9,7 @@ import { eventsFor, logEvent } from "./events.ts";
 import { hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
 import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
-import { answer, createShow, end, getShow, join, next, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
+import { answer, createShow, end, getShow, join, next, parseStartsAt, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
 import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
@@ -20,8 +20,10 @@ import { sendLeaderboard, standings } from "./leaderboard.ts";
 import { cheer, CheerError } from "./cheers.ts";
 import { hostReport } from "./reports.ts";
 import { hubPeerStatus } from "./hubPeer.ts";
+import { canHost, closeAbandonedRooms, createRoom, roomLimits, type RoomInput } from "./rooms.ts";
 
-const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000 });
+// nginx runs on this machine and sets X-Forwarded-For; only then is the header believed (room limits).
+const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000, trustProxy: "127.0.0.1" });
 await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
 // ---------------------------------------------------------------- helpers
@@ -44,8 +46,18 @@ function hubPublicAddr() {
   return config.hubPublicAddr || `/ip4/127.0.0.1/tcp/8229/ws/p2p/${peerId(hubState.pubkey)}`;
 }
 
+const bearer = (req: { headers: Record<string, unknown> }) => String(req.headers.authorization ?? "").replace(/^Bearer /, "");
+
+/** The operator only (HOST_TOKEN). */
 function requireHost(req: { headers: Record<string, unknown> }) {
-  if (req.headers.authorization !== `Bearer ${config.hostToken}`) throw Object.assign(new Error("host token required"), { statusCode: 401 });
+  if (!canHost(bearer(req))) throw Object.assign(new Error("host token required"), { statusCode: 401 });
+}
+
+/** Whoever may run this show: the operator, or the holder of the room's own host key. */
+function requireHostOf(req: { headers: Record<string, unknown> }, id: string): ShowRow {
+  const s = getShow(id);
+  if (!canHost(bearer(req), s)) throw Object.assign(new Error("This link doesn't control that show"), { statusCode: 401 });
+  return mustShow(id);
 }
 
 function mustShow(id: string): ShowRow {
@@ -132,6 +144,18 @@ app.get<{ Params: { id: string } }>("/api/shows/:id/leaderboard", async (req) =>
 
 // ---------------------------------------------------------------- host API
 
+// Self-serve: open a room without an account. The host key in the reply is the only copy.
+app.post<{ Body: RoomInput }>("/api/rooms", async (req) => {
+  const { show, hostKey } = createRoom(req.body ?? {}, req.ip);
+  // The room exists now: whatever happens to the prize pool, the host must get the only copy of the key.
+  await setupEscrow(show, (JSON.parse(show.questions_json) as unknown[]).length).catch((e) => app.log.error(e, "escrow setup failed"));
+  return { ...publicState(getShow(show.id)!), hostKey };
+});
+app.get("/api/rooms/limits", async () => {
+  const { enabled, maxQuestions, maxPrizeCkb, maxPlayers, maxAheadHours } = roomLimits();
+  return { enabled, maxQuestions, maxPrizeCkb, maxPlayers, maxAheadHours };
+});
+
 app.get("/api/host/shows", async (req) => {
   requireHost(req);
   return (db.prepare("SELECT id FROM shows ORDER BY created_at DESC LIMIT 50").all() as { id: string }[]).map((r) => publicState(getShow(r.id)!).show);
@@ -146,8 +170,7 @@ app.post<{ Body: { title: string; questions: unknown; prizeCkb?: number; questio
 
 for (const action of ["start", "reveal", "next", "end"] as const) {
   app.post<{ Params: { id: string } }>(`/api/host/shows/:id/${action}`, async (req) => {
-    requireHost(req);
-    mustShow(req.params.id);
+    requireHostOf(req, req.params.id);
     if (action === "start") start(req.params.id);
     if (action === "reveal") await reveal(req.params.id);
     if (action === "next") next(req.params.id);
@@ -159,20 +182,21 @@ for (const action of ["start", "reveal", "next", "end"] as const) {
 // Set or clear the scheduled start (lobby only): {startsAt: epoch ms | ISO time with zone | null}.
 // The countdown is for the room; the show still starts only when the host presses Start.
 app.post<{ Params: { id: string }; Body: { startsAt?: unknown } }>("/api/host/shows/:id/schedule", async (req) => {
-  requireHost(req);
-  mustShow(req.params.id);
+  const s = requireHostOf(req, req.params.id);
+  if (s.host_key_hash && !canHost(bearer(req))) {
+    const at = parseStartsAt(req.body?.startsAt ?? null);
+    if (at != null && at > Date.now() + roomLimits().maxAheadHours * 3600_000) throw new ShowError(`Schedule the start within the next ${roomLimits().maxAheadHours} hours`);
+  }
   return publicState(schedule(req.params.id, req.body?.startsAt ?? null));
 });
 
 app.get<{ Params: { id: string } }>("/api/host/shows/:id/stats", async (req) => {
-  requireHost(req);
-  return showStats(mustShow(req.params.id).id);
+  return showStats(requireHostOf(req, req.params.id).id);
 });
 
 // Rows for the host console's CSV downloads and show report (names and per-player totals).
 app.get<{ Params: { id: string } }>("/api/host/shows/:id/report", async (req) => {
-  requireHost(req);
-  const s = mustShow(req.params.id);
+  const s = requireHostOf(req, req.params.id);
   return { showId: s.id, generatedAt: Date.now(), ...hostReport(s.id) };
 });
 
@@ -335,4 +359,12 @@ onEscrowChange((id) => {
   if (s) notify.show(id, publicState(s));
 });
 startEscrow();
+// Public rooms nobody runs: end them, which refunds their prize pool.
+setInterval(() => {
+  try {
+    for (const id of closeAbandonedRooms()) app.log.info({ showId: id }, "closed an abandoned room");
+  } catch (e) {
+    app.log.error(e);
+  }
+}, 60_000);
 await app.listen({ port: config.port, host: config.host });
