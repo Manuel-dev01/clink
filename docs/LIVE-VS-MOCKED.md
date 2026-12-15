@@ -27,7 +27,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |
 | Uncooperative (force) close from the app | Not built in the UI | `app/src/player/node.ts:72` (cooperative only) |
-| Docker compose for local run | No passing run in Docker yet: the first one failed at the sponsor channel; fixed, and its scripts pass outside Docker | `infra/docker/`; docs/RUNBOOK.md §1b |
+| Docker compose for local run | Runs: GitHub Actions starts it on an empty machine and plays a 2-bot show (run 49671604188) | `infra/docker/`; docs/RUNBOOK.md §1b |
 | Own CKB node | Not built; uses public testnet RPC | `server/.env.example` |
 
 Notes:

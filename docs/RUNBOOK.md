@@ -37,7 +37,7 @@ Local limits: phones can't use it (needs HTTPS + WSS). See §2.
 
 ### 1b. The same with docker compose
 
-**No passing Docker run yet** (Dec 15). The first run (GitHub Actions 49653938909) built the images, claimed testnet CKB and funded the hub, then stopped: the sponsor's node timed out downloading the CKB genesis block, and the ready check called `list_channels` without params, which fnn rejects. Both fixed (the `ckb-proxy` service; `list_channels '{}'`). The same start scripts then passed on a laptop without Docker, with new keys: channel ready in 1 min 51 s, a second run opened no extra channel, and a 2-bot show paid 6 of 6 (p50 421 ms) with both cash-outs on-chain. TODO: replace this paragraph after "Docker stack" passes.
+Checked on an empty machine by GitHub Actions "Docker stack" (run 49671604188, Dec 15): new keys, faucet, hub, sponsor channel and app, then a 2-bot show: 6 of 6 payouts (p50 191 ms, hub and bots on one machine), both cash-outs on-chain. The first run (49653938909) had failed at the sponsor channel: the sponsor's node timed out downloading the CKB genesis block, hence the `ckb-proxy` service.
 
 | Step | Command | Notes |
 |---|---|---|
