@@ -1,0 +1,24 @@
+# Every 30 minutes: is the live site up, is the hub reachable, and is there enough testnet CKB left?
+# A failed run emails the repo owner (GitHub's default notification).
+name: Uptime
+on:
+  schedule: [{ cron: "7,37 * * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SITE: https://clink.45-32-179-191.sslip.io
+    steps:
+      - run: |
+          set -euo pipefail
+          get() { curl -fsS --retry 3 --retry-delay 10 --retry-all-errors -m 20 "$@"; }
+          get "$SITE/" | grep -q '<div id="root"' || { echo "::error::The site doesn't load"; exit 1; }
+          H=$(get "$SITE/api/health"); echo "$H"
+          echo "$H" | jq -e '.hubOk' >/dev/null || { echo "::error::The payment hub is unreachable"; exit 1; }
+          echo "$H" | jq -e '(.capacity.newPlayers // 99) >= 15' >/dev/null || { echo "::error::Low funds: the hub or treasury can set up fewer than 15 new players"; exit 1; }
+          echo "$H" | jq -e '(.capacity.paidQuestions // 99) >= 10' >/dev/null || { echo "::error::Low funds: the sponsor can lock fewer than 10 questions (scripts/refill-sponsor.ts)"; exit 1; }
+          END=$(echo | openssl s_client -servername "${SITE#https://}" -connect "${SITE#https://}:443" 2>/dev/null | openssl x509 -noout -enddate | cut -d= -f2)
+          [ $(( ($(date -d "$END" +%s) - $(date +%s)) / 86400 )) -ge 14 ] || { echo "::error::The TLS certificate ends on $END"; exit 1; }

@@ -1,0 +1,29 @@
+# A bot show on the live site, from GitHub's machines: every player is brand new. Started by hand only:
+# each bot costs the hub and treasury some testnet CKB (they cash out at the end).
+name: Live bot show
+on:
+  workflow_dispatch:
+    inputs:
+      players: { description: "Bot players (1-5)", default: "3" }
+permissions: { contents: read }
+concurrency: { group: live-show }
+jobs:
+  show:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: A stranger hosts, bots play
+        env:
+          GBAM_APP: https://clink.45-32-179-191.sslip.io
+          CHROME_PATH: /usr/bin/google-chrome
+          PLAYERS: ${{ inputs.players }}
+        run: |
+          case "$PLAYERS" in [1-5]) ;; *) echo "1 to 5 players"; exit 1;; esac
+          npx tsx scripts/e2e-host.ts "$PLAYERS" gh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: live-show, path: .local/e2e-host, include-hidden-files: true }

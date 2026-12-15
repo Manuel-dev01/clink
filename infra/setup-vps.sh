@@ -70,9 +70,9 @@ nginx -t
 systemctl enable --now nginx
 
 # services
-cp infra/systemd/gbam-ckb-proxy.service infra/systemd/gbam-hub.service infra/systemd/gbam-server.service /etc/systemd/system/
+cp infra/systemd/gbam-ckb-proxy.service infra/systemd/gbam-hub.service infra/systemd/gbam-server.service infra/systemd/gbam-backup.* /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable gbam-ckb-proxy gbam-hub gbam-server
+systemctl enable gbam-ckb-proxy gbam-hub gbam-server gbam-backup.timer
 echo
 echo "Next:"
 echo " 1. Copy the hub key to /opt/gbam/data/hub/ckb/key and the treasury key to /opt/gbam/.secrets/treasury.key (chmod 600, chown gbam)."

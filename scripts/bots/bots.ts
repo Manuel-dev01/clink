@@ -6,6 +6,7 @@
 //
 // Robustness scenarios (all act on Bot-1; times are logged as "[scenario] ..." lines):
 //   --cashout            Bot-1 presses "Cash out" on the end screen
+//   --cashout-all        every bot does (one after another), so no channel stays open on the hub
 //   --wallet-cashout     after the show, Bot-1 opens /wallet and cashes out from there
 //   --reload-at lobby|N  Bot-1 reloads its page in the lobby, or right after answering question N (1-based);
 //                        logs the time until it is back in the show (no Join click: auto-rejoin)
@@ -365,15 +366,15 @@ if (flag("dup-tab")) {
 }
 
 // --cashout: Bot-1 presses "Cash out" when the show ends (cooperative close from the browser node).
-let cashDone = !flag("cashout") && !flag("wallet-cashout");
-async function pressCashOut(page: Page, where_: string) {
+let cashDone = !flag("cashout") && !flag("cashout-all") && !flag("wallet-cashout");
+async function pressCashOut(page: Page, where_: string, who = "Bot-1") {
   for (let k = 0; k < 120; k++) {
     const btn = await page.$('[data-bot="cashout"]');
     const enabled = btn ? await btn.evaluate((b) => !(b as HTMLButtonElement).disabled) : false;
     if (enabled) {
       const s = Date.now();
       await btn!.click();
-      scenario(`Bot-1 pressed Cash out on ${where_}`);
+      scenario(`${who} pressed Cash out on ${where_}`);
       for (let j = 0; j < 150; j++) {
         const tx = await page.evaluate(() => document.querySelector('[data-bot="close-tx"]')?.textContent ?? null).catch(() => null);
         const err = await page.evaluate(() => document.querySelector('[data-bot="cash-err"]')?.textContent ?? null).catch(() => null);
@@ -398,6 +399,12 @@ const endWatch = setInterval(async () => {
     const summary = await page.evaluate(() => document.querySelector('[data-bot="end"]')?.textContent ?? "");
     scenario(`Bot-1 end screen: ${summary.slice(0, 400)}`);
     if (flag("cashout")) await pressCashOut(page, "the end screen");
+    if (flag("cashout-all"))
+      for (const [i, pg] of pages.entries()) {
+        if (!pg) continue;
+        await pg.bringToFront().catch(() => {});
+        await pressCashOut(pg, "the end screen", `Bot-${i + 1}`);
+      }
     if (flag("wallet-cashout")) {
       const s = Date.now();
       await page.goto(`${APP}/wallet`);

@@ -1,0 +1,6 @@
+[Unit]
+Description=Clink! backup (show database and keys)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/gbam/infra/backup.sh

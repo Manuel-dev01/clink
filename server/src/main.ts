@@ -13,6 +13,7 @@ import { answer, createShow, end, getShow, join, next, parseStartsAt, proofData,
 import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
+import { capacity } from "./capacity.ts";
 import { checkInvoice } from "./invoices.ts";
 import { escrowInvoices, escrowProof, onEscrowChange, setupEscrow, startEscrow } from "./escrow.ts";
 import { coinKey, sanitizeName } from "./roster.ts";
@@ -92,7 +93,7 @@ app.get("/api/config", async () => ({
 // Whether the hub sees a (non-player) node right now: the sponsor's browser wallet relinks on "false".
 app.get<{ Params: { pubkey: string } }>("/api/hub/peer/:pubkey", async (req) => hubPeerStatus(req.params.pubkey));
 
-app.get("/api/health", async () => ({ hubOk: hubState.ok, hubError: hubState.error, hubPeers: hubState.peers.size, updatedAt: hubState.updatedAt }));
+app.get("/api/health", async () => ({ hubOk: hubState.ok, hubError: hubState.error, hubPeers: hubState.peers.size, updatedAt: hubState.updatedAt, capacity: await capacity() }));
 
 app.get<{ Params: { id: string } }>("/api/shows/:id", async (req) => publicState(mustShow(req.params.id), { withRoster: true }));
 

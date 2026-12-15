@@ -90,6 +90,7 @@ Where the money goes: settled tranches move to the hub's side of the sponsor ↔
 | e2e, 3 bots on the VPS (Dec 13 ~17:10 UTC, show 0902670f) | 7 | 7 | 665 ms | 991 ms | live hub (Vultr London) over WSS via nginx; bots on a PC in Nigeria; all by invoice, 0 retries |
 | e2e on the VPS after merging escrow + robustness (Dec 13 ~19:00 UTC, show 086d8cf3) | 8 | 8 | 675 ms | 863 ms | 3 bots, escrow on: 3 × 100 CKB tranches held, all 3 settled (every question paid). Bot-1 reloaded right after answering Q2: back on the question in 6,467 ms, answer kept. Bot-1 re-onboarded (had cashed out before): Ready in 83.8 s. Cash-out from /wallet: close tx 0xeb6c11…58861e shown 77.8 s after the tap; on-chain 81.99998928 → 211.999984 CKB (+30 winnings +100 reserve) |
 | Show #0 | | | | | |
+| Self-serve show on the VPS (Dec 15 21:08 UTC, show 979a6c9e) | 8 | 8 | 890 ms | 1,434 ms | room opened at `/host` by a scripted browser with no password; 3 bots; all by invoice, 0 retries; 3 x 100 CKB tranches settled. Cash-out 57 s after the press, 130 CKB to the player, close tx 0x672d6166…7e2fe |
 
 ### Escrow evidence (Dec 13, local: hub + sponsor fnn v0.10.1 on this laptop, CKB testnet)
 

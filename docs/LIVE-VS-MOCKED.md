@@ -17,7 +17,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Keep channel for next show | Built (button + returning-player path) | `server/src/onboarding.ts:76-80`; TODO(owner): a returning-player run on the VPS |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
 | Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
-| Host console, big screen | Live. Opening a room without a password (self-serve) is new: see ARCHITECTURE.md §9 | `/host`, `/screen/:id` |
+| Host console, big screen | Live. Anyone can open and run a room at `/host` without a password (ARCHITECTURE.md §9); tested live by a scripted browser, not yet by a person | `/host`, `/screen/:id`; show `979a6c9e` (docs/PAYMENTS.md) |
 | Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §9 |
 | Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |
 | Sponsor escrow (one hold invoice per question; settle if the question paid out, cancel the rest) | Live | `server/src/escrow.ts`; VPS shows `2b8d845b`, `086d8cf3` (docs/PAYMENTS.md) |

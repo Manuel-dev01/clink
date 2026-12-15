@@ -22,8 +22,9 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev`; escrow: set `ESCROW=true` (+ `SPONSOR_RPC`, `SPONSOR_AUTOPAY`, see `.env.example`) | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
 | App | `npm -w app run dev` | http://127.0.0.1:5173, COOP/COEP/CORP set by Vite; proxies `/api` and `/ws` to `GBAM_SERVER` (default http://127.0.0.1:8787) |
 | Host a show | http://127.0.0.1:5173/host | no password; the room's key stays in that browser. Operator console for every show: `/host?operator`, token = `HOST_TOKEN` |
-| Server tests | `npm -w server test` | 38 tests: commit–reveal, escrow, rooms, onboarding retries, RPC proxy, reports |
+| Server tests | `npm -w server test` | commit–reveal, escrow, rooms, onboarding retries, RPC proxy, funds, reports. Also run by GitHub on every push (`.github/workflows/ci.yml`) |
 | Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `ClinkBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
+| Full test, like a stranger | `npx tsx scripts/e2e-host.ts 3 e2e` | makes a show at `/host` by clicking, brings in labelled bots, runs it, checks reports, proof page and cash-outs; exits 1 on any failure. `GBAM_APP` = site, `CHROME_PATH` = Chrome |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
 | Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
 | Sponsor → hub channel (once) | `npx tsx scripts/rpc.ts --port 8237 connect_peer '{"address":"/ip4/127.0.0.1/tcp/8228/p2p/<hub peer id>"}'` then `… open_channel '{"pubkey":"<hub pubkey>","funding_amount":"0x45d964b800","public":false}'` (3,000 CKB) | wait for `ChannelReady` in `list_channels`; hub auto-accepts |
@@ -114,6 +115,16 @@ sudo -u gbam npm ci --no-audit --no-fund
 sudo -u gbam npm -w app run build
 systemctl restart gbam-server        # hub restart only if its config changed
 ```
+
+### 2a. Running it without a laptop
+
+| What | How |
+|---|---|
+| Deploy | `infra/deploy.sh`: refuses while a show is open, backs up first, restarts a node only if its own files changed |
+| Backups | `gbam-backup.timer`, daily 03:20 UTC → `/root/backups` (14 kept): show database and keys. On the same machine: it covers mistakes, not losing the VPS |
+| Uptime and funds | GitHub Actions "Uptime", every 30 min: site, hub, TLS certificate, and `capacity` in `/api/health` (new players and paid questions the wallets can still cover). A failed run emails the repo owner |
+| Bot show on the live site | GitHub Actions "Live bot show" → Run workflow |
+| Local stack | GitHub Actions "Docker stack" runs §1b on an empty machine |
 
 ### 2b. Sponsor escrow on the VPS (demo sponsor next to the hub)
 

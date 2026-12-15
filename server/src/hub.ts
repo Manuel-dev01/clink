@@ -112,6 +112,7 @@ export const sponsorNode = {
   nodeInfo: () => rpc<{ pubkey: string }>("node_info", undefined, config.sponsorRpc),
   sendPayment: (invoice: string) => rpc<Payment>("send_payment", { invoice }, config.sponsorRpc),
   getPayment: (payment_hash: string) => rpc<Payment>("get_payment", { payment_hash }, config.sponsorRpc),
+  listChannels: () => rpc<{ channels: Channel[] }>("list_channels", {}, config.sponsorRpc),
 };
 
 export function invoiceAttr<T = unknown>(inv: ParsedInvoice, key: string): T | undefined {

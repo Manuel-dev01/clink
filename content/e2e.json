@@ -1,0 +1,32 @@
+{
+  "title": "[test, bots] Office quiz",
+  "questions": [
+    {
+      "text": "What colour is the sky on a clear day?",
+      "choices": [
+        "Green",
+        "Blue",
+        "Red"
+      ],
+      "answer": 1
+    },
+    {
+      "text": "How many legs does a spider have?",
+      "choices": [
+        "Six",
+        "Eight"
+      ],
+      "answer": 1
+    },
+    {
+      "text": "Which is the largest ocean?",
+      "choices": [
+        "Atlantic",
+        "Indian",
+        "Arctic",
+        "Pacific"
+      ],
+      "answer": 3
+    }
+  ]
+}
