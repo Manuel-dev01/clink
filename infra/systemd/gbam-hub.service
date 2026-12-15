@@ -1,7 +1,7 @@
 [Unit]
 Description=Clink! hub (fnn v0.10.1, CKB testnet)
-After=network-online.target
-Wants=network-online.target
+After=network-online.target gbam-ckb-proxy.service
+Wants=network-online.target gbam-ckb-proxy.service
 
 [Service]
 User=gbam
@@ -9,6 +9,9 @@ WorkingDirectory=/opt/gbam
 # FIBER_SECRET_KEY_PASSWORD lives in /opt/gbam/.secrets/fnn.env (mode 600), never in git.
 EnvironmentFile=/opt/gbam/.secrets/fnn.env
 Environment=RUST_LOG=info
+# Overrides ckb.rpc_url: our local proxy, so the genesis block isn't downloaded for every channel (SPIKES.md R2).
+# To go straight to the public RPC again: remove this line, daemon-reload, restart gbam-hub.
+Environment=CKB_NODE_RPC_URL=http://127.0.0.1:8115
 ExecStart=/opt/gbam/bin/fnn -c /opt/gbam/infra/fnn/hub.prod.yml -d /opt/gbam/data/hub
 Restart=on-failure
 RestartSec=5

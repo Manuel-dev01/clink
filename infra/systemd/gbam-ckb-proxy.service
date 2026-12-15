@@ -1,0 +1,14 @@
+[Unit]
+Description=Clink! CKB RPC proxy for our fnn nodes (genesis block cached), 127.0.0.1:8115
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gbam
+WorkingDirectory=/opt/gbam/server
+ExecStart=/usr/bin/npx tsx src/ckbProxy.ts
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

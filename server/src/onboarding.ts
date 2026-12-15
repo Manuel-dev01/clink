@@ -90,6 +90,7 @@ export async function onboard(pubkey: string) {
     await channelGone(p, false);
     p = getPlayer(pubkey)!;
   }
+  ourFailures.delete(pubkey); // they asked again: no waiting
   // new, failed, or a returning player whose channel was closed (cash-out).
   const bal = await balanceOf(address);
   if (bal >= BigInt(config.grantShannons)) {
@@ -100,6 +101,8 @@ export async function onboard(pubkey: string) {
 
 function markReady(p: PlayerRow, channelId: string, outpoint: string | null) {
   const t = now();
+  ourFailures.delete(p.pubkey);
+  stateSince.delete(p.pubkey);
   const q = setStage(p.pubkey, "ready", null, { channel_id: channelId, channel_outpoint: outpoint, ready_at: t });
   logEvent(null, "channel_ready", {
     pubkey: p.pubkey,
@@ -159,7 +162,7 @@ async function grantWave() {
 const DROP_GRACE_MS = 60_000;
 const OPEN_TIMEOUT_MS = 10 * 60_000;
 
-function openTick() {
+export function openTick() {
   if (!hubState.ok) return;
   const t = now();
 
@@ -197,7 +200,9 @@ function openTick() {
     // the same one means the player's node went away mid-negotiation. Abandoning is still allowed here.
     if (pending && PRE_SIGNING.has(pending.state.state_name)) {
       const seen = stateSince.get(p.pubkey);
-      if (!seen || seen.state !== pending.state.state_name) stateSince.set(p.pubkey, { state: pending.state.state_name, since: t });
+      // Per channel: a retry starts its own clock, or it is abandoned seconds in (seen Dec 15: 25 s).
+      const state = `${pending.channel_id} ${pending.state.state_name}`;
+      if (!seen || seen.state !== state) stateSince.set(p.pubkey, { state, since: t });
       else if (t - seen.since > STUCK_MS) {
         stateSince.delete(p.pubkey);
         void abandonAndRetry(p, pending.channel_id, `stuck in ${pending.state.state_name}`);
@@ -233,6 +238,7 @@ function openTick() {
   for (const p of queued) {
     if (slots <= 0) break;
     if (!hubState.peers.has(p.pubkey)) continue; // wait for the browser node to connect
+    if ((ourFailures.get(p.pubkey)?.retryAt ?? 0) > now()) continue;
     // Never two opens to one player: they abort each other, and each locks 400 CKB.
     const chans = hubState.channels.get(p.pubkey) ?? [];
     const ready = chans.find((c) => c.state.state_name === "ChannelReady");
@@ -327,9 +333,22 @@ export function recoverOnboarding() {
 
 function retryOrFail(p: PlayerRow, why: string) {
   logEvent(null, "channel_open_failed", { pubkey: p.pubkey, attempt: p.open_attempts, reason: why });
+  // Our own side failed (the public CKB RPC dropped a call, or the hub was down): nothing is wrong with
+  // the player, so it doesn't use up an attempt. Wait a little longer each time, and stop in the end.
+  if (OUR_SIDE.test(why)) {
+    const n = (ourFailures.get(p.pubkey)?.n ?? 0) + 1;
+    if (n <= MAX_OUR_FAILURES) {
+      ourFailures.set(p.pubkey, { n, retryAt: now() + Math.min(n * 5000, 30_000) });
+      setStage(p.pubkey, "open_queued", `retrying: ${why}`, { open_attempts: Math.max(0, p.open_attempts - 1) });
+      return;
+    }
+  }
   if (p.open_attempts < config.openMaxAttempts) setStage(p.pubkey, "open_queued", `retrying: ${why}`);
   else setStage(p.pubkey, "failed", why);
 }
+const OUR_SIDE = /Failed to call CKB RPC|hub unreachable/i;
+const MAX_OUR_FAILURES = 10;
+const ourFailures = new Map<string, { n: number; retryAt: number }>();
 
 function startOpen(p: PlayerRow) {
   const attempts = p.open_attempts + 1;

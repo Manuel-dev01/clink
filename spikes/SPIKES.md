@@ -172,3 +172,14 @@ Phase 2 robustness work. Local hub fnn 0.10.1; the browser P2P link and the hub 
 - **A browser node keeps a dead hub link in its own `list_peers` for ~52 s** after the socket was destroyed (polled every second during a 20 s cut), and only redials after that, 32 s after the link was back. The hub's `list_peers` drops the player within a refresh. So `keepHubLink` alone can't beat the 30 s: the show server now tells each player when the hub stops seeing their node (`hub_peer`) and the app redials after 5 s. With it: redial 1.5 s after the link came back; a 20 s cut at the reveal kept both channels and both payments (23.0 s).
 - A first version of the redial waited for a "seen again" message that never came when the redial was faster than the server's 2 s hub refresh, so it kept redialling a healthy link (run I: "Reconnecting…" shown for 70–106 s while every payment succeeded). Now it only acts while the "not seen" reports are fresh (< 4.5 s old).
 - Reload / rejoin times (auto-rejoin, returning wallet with a channel): back on the question card 4.2 s and 4.5 s after a reload; lobby reload to "You're ready" 6.0 s; relaunching a killed tab back on the question card 7.5–8.4 s.
+
+## R2: every channel funding downloads the genesis block (Tue Dec 15, 20:09-20:40 UTC, local)
+
+Found while testing self-serve rooms on a slow line. Local hub fnn 0.10.1; browser node fiber-js 0.10.1.
+
+- Symptom: `Failed to fund channel (attempt n/5): Failed to call CKB RPC: http error: error decoding response body`, each attempt failing about 10 s after it started, five attempts per open. No player channel could open.
+- Cause: with the hub's CKB RPC behind a logging proxy (`server/src/ckbProxy.ts`), 4 fresh opens made exactly 4 `get_block_by_number ["0x0"]` calls, one per open. The answer is 2,327,196 bytes.
+- Call time for that block, mostly `https://testnet.ckbapp.dev/`: from the laptop 10.1-14.8 s uncompressed (6 of 6 samples over the 10 s limit, two public RPCs) and 5.8-8.2 s compressed (4 samples, about 1,174,000 bytes); from the VPS 11 samples between 0.53 s and 8.05 s, 3 of them over 7.5 s. The live hub's log has no funding failure so far.
+- With the block answered from the proxy's memory (6-13 ms): 3 new players opened and were paid 8/8 (show `c92c5ed6`, p50 551 ms, max 736 ms), on the same line.
+- The player's browser node does the same: one genesis download per new player, 1,167,873 bytes compressed, 5.8 s on this line (Chrome net log). Not changed: it would need a service worker in front of fiber-js.
+- It does not make opens clearly faster here: open to ready took 80-98 s in the three opens we have exact times for; on-chain confirmation dominates.
