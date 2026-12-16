@@ -7,7 +7,7 @@
 //   android  Chrome on an adb device or emulator, its DevTools port forwarded to CDP (default http://127.0.0.1:9222)
 //   cdp      any Chrome already listening on CDP
 //   GBAM_APP the site. Opens a room there labelled "[test, simulated phone]"; costs it one new player's testnet CKB.
-// Prints PASS or FAIL per check and the measured times; details go to .local/phone/<label>.json. Exits 1 on a FAIL.
+// Prints PASS or FAIL per check and the measured times; details go to .local/phone/<label>.json. Exits 1 on a FAIL, 2 when there was no browser to drive.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -217,7 +217,10 @@ async function play(phone: Phone, show: string, key: string, questions: { answer
 }
 
 const set = JSON.parse(readFileSync(resolve(ROOT, "content/e2e.json"), "utf8")) as { questions: { answer: number }[] };
-const phone = await (KIND === "ios" || KIND === "safari" ? webdriver() : cdp());
+const phone = await (KIND === "ios" || KIND === "safari" ? webdriver() : cdp()).catch((e) => {
+  console.log(`no browser to drive, nothing tested: ${String((e as Error).message).slice(0, 400)}`);
+  process.exit(2);
+});
 let room: any;
 try {
   room = await api("/api/rooms", "", { title: `[test, simulated phone] ${LABEL}`.slice(0, 80), questions: set.questions, prizeCkb: 10, questionSecs: 45, maxPlayers: 1 });
