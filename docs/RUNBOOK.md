@@ -124,6 +124,7 @@ systemctl restart gbam-server        # hub restart only if its config changed
 | Backups | `gbam-backup.timer`, daily 03:20 UTC → `/root/backups` (14 kept): show database and keys. On the same machine: it covers mistakes, not losing the VPS |
 | Uptime and funds | GitHub Actions "Uptime", every 30 min: site, hub, TLS certificate, and `capacity` in `/api/health` (new players and paid questions the wallets can still cover). A failed run emails the repo owner |
 | Bot show on the live site | GitHub Actions "Live bot show" → Run workflow |
+| Phone browsers | GitHub Actions "Phones" → Run workflow: Safari in an iPhone simulator and Chrome in an Android emulator each play a show on the live site (`scripts/phone-check.ts`). Not run yet. An Android phone on USB: `scripts/phone-android.sh` |
 | Local stack | GitHub Actions "Docker stack" runs §1b on an empty machine |
 
 ### 2b. Sponsor escrow on the VPS (demo sponsor next to the hub)

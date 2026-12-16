@@ -6,6 +6,7 @@ export interface Sink {
 const players = new Map<string, Set<Sink>>(); // pubkey -> sockets (normally one)
 const showSinks = new Map<string, Set<Sink>>(); // showId -> players, screens and hosts watching it
 const hidden = new WeakSet<Sink>(); // player sockets whose page reported document.visibilityState = "hidden"
+const away = new Set<string>(); // players whose last socket closed while their page was hidden
 
 function add<K>(m: Map<K, Set<Sink>>, k: K, s: Sink) {
   let set = m.get(k);
@@ -20,17 +21,27 @@ function del<K>(m: Map<K, Set<Sink>>, k: K, s: Sink) {
 }
 
 export const registry = {
-  addPlayer: (pubkey: string, s: Sink) => add(players, pubkey, s),
-  removePlayer: (pubkey: string, s: Sink) => del(players, pubkey, s),
+  addPlayer: (pubkey: string, s: Sink) => {
+    add(players, pubkey, s);
+    away.delete(pubkey);
+  },
+  removePlayer: (pubkey: string, s: Sink) => {
+    del(players, pubkey, s);
+    if (hidden.has(s) && !players.has(pubkey)) away.add(pubkey);
+  },
   watchShow: (showId: string, s: Sink) => add(showSinks, showId, s),
   unwatchShow: (showId: string, s: Sink) => del(showSinks, showId, s),
   isOnline: (pubkey: string) => (players.get(pubkey)?.size ?? 0) > 0,
   onlinePlayers: () => [...players.keys()],
   setVisible: (s: Sink, visible: boolean) => (visible ? hidden.delete(s) : hidden.add(s)),
-  /** Connected, but every socket of this player says its page is hidden (phone locked, app switched). */
+  /**
+   * Every socket of this player says its page is hidden (phone locked, app switched), or the last one
+   * closed like that: phones cut a background page's connections, and the hub can list the sleeping
+   * node as connected for a little longer. Ends when the page is back and says hello.
+   */
   isHidden: (pubkey: string) => {
     const set = players.get(pubkey);
-    return !!set && set.size > 0 && [...set].every((s) => hidden.has(s));
+    return set ? [...set].every((s) => hidden.has(s)) : away.has(pubkey);
   },
 };
 

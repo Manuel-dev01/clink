@@ -1,4 +1,4 @@
-# LIVE vs MOCKED (draft: facts as of 2026-12-13; rewrite the prose yourself)
+# LIVE vs MOCKED (draft: facts as of 2026-12-16; rewrite the prose yourself)
 
 Status key: **Live** = runs on CKB testnet with real nodes and real transactions. **Simulated** = runs, but with stand-ins (bots, our own node in a role meant for a third party). **Not built** = no code in this branch.
 
@@ -11,10 +11,10 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | One-way channel opens (hub → player, 400 CKB) | Live | S3 channel outpoint `0x550aa869…da7f`; VPS show `0902670f`: 3 of 4 bots reached Ready |
 | Invoice per answer, created on the player's device | Live | S3 `get_invoice` → Paid; all e2e payouts by invoice |
 | Payouts at reveal (`send_payment` / `get_payment`) | Live | S4 10/10; e2e local 4/4; e2e VPS 7/7, p50 665 ms (docs/PAYMENTS.md) |
-| Payout retries: fresh invoice, keysend fallback | Built; keysend path exercised in S3 (118 ms); retry paths not exercised in a show (0 retries so far) | `server/src/payouts.ts`; e2e stats `retried: 0, keysend: 0` |
+| Payout retries: fresh invoice, keysend fallback | Built. Fresh-invoice retry paid a prize in two local robustness runs (D, H in docs/PAYMENTS.md). Keysend worked in S3 (118 ms) but no show has needed it | `server/src/payouts.ts`; live shows so far: `retried: 0, keysend: 0` |
 | Double-payout guard | Built (DB unique keys) | `server/src/db.ts:97`, `answers_invoice_hash` index |
 | Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e bot close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
-| Keep channel for next show | Built (button + returning-player path) | `server/src/onboarding.ts:76-80`; TODO(owner): a returning-player run on the VPS |
+| Keep channel for next show | Live | Returning bots played on the live site over channels they already had: show `259a8cd0`, 3 bots, 14 of 14 paid |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
 | Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
 | Host console, big screen | Live. Anyone can open and run a room at `/host` without a password (ARCHITECTURE.md §9); tested live by a scripted browser, not yet by a person | `/host`, `/screen/:id`; show `979a6c9e` (docs/PAYMENTS.md) |
@@ -22,7 +22,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |
 | Sponsor escrow (one hold invoice per question; settle if the question paid out, cancel the rest) | Live | `server/src/escrow.ts`; VPS shows `2b8d845b`, `086d8cf3` (docs/PAYMENTS.md) |
 | Players in shows so far | Simulated: labelled bots only (headless Chrome running the real app; ordinary first names on screen, "Bot-N" in shows up to Dec 15; UA `ClinkBot`, counted as `bot` in stats, the proof page says how many players were test bots, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
-| Real players on real devices | Not yet. TODO(owner): Show #0 (Dec 15), #1 (Dec 16), #2 (Dec 17) per validation/VALIDATION_KIT.md | |
+| Real players on real devices | Not yet. Show #0 (planned Dec 15) did not happen. TODO(owner) | |
 | Phones (Android Chrome, iPhone Safari) | Not tested (SPIKES.md S5 table empty) | TODO(owner) |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |

@@ -4,11 +4,11 @@ Context: `PROJECT_DETAILS.md` ("Roadmap after the hackathon"), docs/LIVE-VS-MOCK
 
 ## 1. Before submission (Dec 18, 2026 23:59 UTC)
 
-- TODO(owner): sponsor escrow (hold invoice per round) merged and run live on testnet.
+- Done: sponsor escrow (one hold invoice per question), live on testnet (docs/LIVE-VS-MOCKED.md).
 - TODO(owner): real-player shows #0–#2.
 - TODO(owner): phone tests (SPIKES.md S5).
-- TODO(owner): docker compose for a local run (RUNBOOK §1), if kept in scope.
-- TODO(owner): anything cut, and why.
+- Done: docker compose for a local run (RUNBOOK §1b). Done: self-serve hosting at `/host`.
+- Planned but not built: jackpot round, RUSD prizes. TODO(owner): anything cut, and why.
 
 ## 2. After the hackathon
 

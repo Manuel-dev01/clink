@@ -1,0 +1,67 @@
+# Phone browsers on the live site, without a phone: Safari in an iPhone simulator and Chrome in an
+# Android emulator each join a show, get a channel, go to the background, get paid and cash out.
+# A simulator is not a phone: real memory limits, mobile data and battery savers still need real devices.
+# Started by hand only: each run costs the site one new player's testnet CKB per phone.
+name: Phones
+on:
+  workflow_dispatch:
+    inputs:
+      which: { description: "Which phones", type: choice, options: [both, iphone, android], default: both }
+permissions: { contents: read }
+concurrency: { group: phones }
+env:
+  GBAM_APP: https://clink.45-32-179-191.sslip.io
+jobs:
+  iphone:
+    if: inputs.which != 'android'
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Boot an iPhone
+        run: |
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const ver = (k) => k.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number);
+            const all = Object.entries(d).filter(([k]) => ver(k)).sort(([a], [b]) => ver(b)[0] - ver(a)[0] || ver(b)[1] - ver(a)[1]);
+            for (const [k, v] of all) { const p = v.find((x) => /^iPhone/.test(x.name)); if (p) { console.error(k, p.name); console.log(p.udid); break; } }')
+          echo "IOS_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID"
+          sudo safaridriver --enable
+      - name: Play
+        run: |
+          safaridriver -p 4444 & sleep 3
+          npx tsx scripts/phone-check.ts iphone ios
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: iphone, path: .local/phone, include-hidden-files: true }
+
+  android:
+    if: inputs.which != 'iphone'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Play
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          script: bash scripts/phone-android.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: android, path: .local/phone, include-hidden-files: true }
