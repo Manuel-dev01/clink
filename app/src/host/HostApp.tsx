@@ -434,6 +434,8 @@ interface Stats {
   correct: number;
   payouts: { total: number; byStatus: Record<string, number>; successRate: number | null; retried: number; keysend: number; latencyMs: { n: number; p50: number | null; p95: number | null; max: number | null } };
   cashedOut: number;
+  /** Players (not bots) who answered in an earlier show: browser wallets, not people. */
+  returning?: number;
 }
 
 interface FeedItem {
@@ -578,7 +580,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
           {s.status === "lobby" && <ReadyCheck s={s} now={clock()} />}
           {s.status === "lobby" && <Schedule s={s} token={token} onSaved={setSt} />}
           {s.status === "running" && <LiveQuestion st={st} left={counting && s.deadline ? s.deadline - clock() : null} />}
-          {(s.status === "ended" || s.status === "settled") && <Wrap s={s} stats={stats} />}
+          {(s.status === "ended" || s.status === "settled") && <Wrap s={s} stats={stats} again={!!hostUrl} />}
 
           {controls}
           {s.status === "running" && <Progress s={s} />}
@@ -820,7 +822,20 @@ function Progress({ s }: { s: ShowState }) {
   );
 }
 
-function Wrap({ s, stats }: { s: ShowState; stats: Stats | null }) {
+/**
+ * "Run it again": a weekly host shouldn't retype the questions. Fills the New show form from this
+ * show (the answers are public once a show ends, via its proof data) and opens it.
+ */
+async function runAgain(s: ShowState) {
+  const p = await getJson<{ show: { questions: { text: string; choices: string[]; answer: number }[] | null } }>(`/api/shows/${s.id}/proof`);
+  const qs = (p.show.questions ?? []).map((q) => ({ text: q.text, choices: [0, 1, 2, 3].map((i) => q.choices[i] ?? ""), answer: q.answer }));
+  if (!qs.length) throw new Error("This show's questions aren't public yet");
+  saveDraft({ title: s.title, prize: s.prize / 1e8, secs: s.questionSecs, maxPlayers: s.maxPlayers, startAt: "", qs });
+  location.assign("/host");
+}
+
+function Wrap({ s, stats, again }: { s: ShowState; stats: Stats | null; again?: boolean }) {
+  const [againErr, setAgainErr] = useState("");
   const paid = stats?.payouts.byStatus.success ?? 0;
   const notPaid = stats ? stats.payouts.total - paid : 0;
   const e = s.escrow;
@@ -866,6 +881,17 @@ function Wrap({ s, stats }: { s: ShowState; stats: Stats | null }) {
           </Check>
         )}
       </div>
+      {again && (
+        <div className="hc-actions">
+          <button className="c-btn" onClick={() => runAgain(s).catch((e) => setAgainErr((e as Error).message))}>
+            Run it again
+          </button>
+          <p className="hc-small hc-mute">
+            Opens a new show with the same questions and settings, for next week. This show's answers are now public on its proof page, so change a few if your players have seen them.
+          </p>
+          {againErr && <p className="hc-small" role="alert">{againErr}</p>}
+        </div>
+      )}
     </>
   );
 }
@@ -882,6 +908,7 @@ function Metrics({ stats }: { stats: Stats }) {
         <Stat k="Payout time, typical / slowest 5%" v={`${ms(stats.payouts.latencyMs.p50)} / ${ms(stats.payouts.latencyMs.p95)}`} />
         <Stat k="Payouts retried / sent without receipt" v={`${stats.payouts.retried} / ${stats.payouts.keysend}`} />
         <Stat k="Cashed out" v={stats.cashedOut} />
+        <Stat k="Came back from an earlier show" v={stats.returning ?? 0} />
       </div>
       <p className="hc-small hc-mute">
         Stages: {Object.entries(stats.stages).map(([k, v]) => `${k} ${v}`).join(" · ") || "–"} · Devices:{" "}

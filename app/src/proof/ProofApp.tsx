@@ -165,6 +165,11 @@ export function ProofApp({ showId }: { showId: string }) {
               people: they play in the real app, and their payouts really move over Fiber.
             </p>
           )}
+          {st.returning > 0 && (
+            <p className="pf-lede">
+              {st.returning === 1 ? "1 player" : `${st.returning} players`} (not bots) had answered in an earlier Clink! show from the same browser.
+            </p>
+          )}
         </div>
         <aside className="pf-checks" aria-label="Checks">
           <Check state={keyState} big>

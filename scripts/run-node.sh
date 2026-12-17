@@ -6,4 +6,5 @@ NAME="${1:?hub|sponsor}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export FIBER_SECRET_KEY_PASSWORD="$(cat "$ROOT/.local/fnn-password")"
 export RUST_LOG="${RUST_LOG:-info}"
-exec "$ROOT/.local/bin/fnn.exe" -c "$ROOT/infra/fnn/$NAME.local.yml" -d "$ROOT/.local/nodes/$NAME" >>"$ROOT/.local/nodes/$NAME/fnn.log" 2>&1
+FNN="$ROOT/.local/bin/fnn"; [ -x "$FNN.exe" ] && FNN="$FNN.exe" # Windows build name
+exec "$FNN" -c "$ROOT/infra/fnn/$NAME.local.yml" -d "$ROOT/.local/nodes/$NAME" >>"$ROOT/.local/nodes/$NAME/fnn.log" 2>&1

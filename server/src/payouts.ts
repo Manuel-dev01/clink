@@ -1,6 +1,6 @@
 // Payout engine: pays correct answers over the hub's channel to each player.
 //
-// Rules (MASTER_PROMPT §3, PLAN §3.4):
+// Rules (written up in docs/PAYMENTS.md):
 //  - One payout per (show, question, player): UNIQUE key in `payouts`.
 //  - Never start an attempt while an earlier attempt is Created, Inflight or Unknown.
 //  - Retry only after a definite Failed, at most twice (3 attempts in all):

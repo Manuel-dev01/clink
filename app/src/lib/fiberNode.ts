@@ -2,7 +2,7 @@
 //
 // The node's only bootnode is the Clink! hub. It auto-accepts the hub's channel and
 // contributes exactly the channel reserve from the reserve grant the hub sent first
-// (RESEARCH.md finding 1).
+// (docs/ARCHITECTURE.md §4).
 import { Fiber } from "@nervosnetwork/fiber-js";
 import { ccc } from "@ckb-ccc/core";
 import { parseDocument } from "yaml";

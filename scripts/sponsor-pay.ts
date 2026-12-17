@@ -2,7 +2,7 @@
 // The show server never needs your node's RPC: it only sees the payments arrive at the hub.
 //
 // Usage: npx tsx scripts/sponsor-pay.ts <show server url> <showId> [--port 8237] [--dry-run]
-//   e.g. npx tsx scripts/sponsor-pay.ts https://gbam.example.com 1a2b3c4d
+//   e.g. npx tsx scripts/sponsor-pay.ts https://clink.45-32-179-191.sslip.io 1a2b3c4d
 //
 // Before paying, each invoice is checked with your own node's parse_invoice: testnet currency,
 // the amount and payment hash the server lists, and a description that names this show and its

@@ -31,7 +31,7 @@ Context: `PROJECT_DETAILS.md` (Market, Business model, Go-to-market). Check ever
 
 ## 6. Competition
 
-- TODO(owner): quiz / game-show and quest platforms; other Fiber hackathon entries in the same space (RESEARCH.md said none in quiz/game-show; re-check before submitting).
+- TODO(owner): quiz / game-show and quest platforms; other Fiber hackathon entries in the same space (a GitHub scan on Dec 16 found no other quiz or game-show entry among about 148 Fiber projects; KnowledgeBit, on Lightning, runs live quizzes with automatic payout at the end).
 
 ## 7. Risks
 

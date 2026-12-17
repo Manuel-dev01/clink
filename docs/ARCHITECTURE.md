@@ -134,7 +134,7 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
   - Close: player output 124.99999472 CKB = 25 winnings + 100 reserve − 0.00000528 fee. Close tx `0x52366882…3dad`.
   - Player keeps all of the grant: 100 back at close, ~62 CKB change cell on-chain from the start.
 - In the product: `GRANT_CKB=162` (`server/src/config.ts`, `grantShannons`), explained at the top of `server/src/onboarding.ts`; app constant `RESERVE_CKB = 100n` (`app/src/lib/fiberNode.ts`).
-- Line numbers above were checked against the v0.10.1 tag on GitHub on 2026-12-13. The develop snapshot `b417b1d` used in RESEARCH.md has the same functions at `channel.rs:6305/6361/6369`.
+- Line numbers above were checked against the v0.10.1 tag on GitHub on 2026-12-13. The develop snapshot `b417b1d` we read first has the same functions at `channel.rs:6305/6361/6369`.
 
 ## 5. Finding 2: the auto-accept threshold excludes the opener's reserve
 
@@ -160,7 +160,7 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
 | Unanswered open stays in `OUR_INIT_SENT` indefinitely | SPIKES.md S4 | Abandon after 60 s and retry (`openTick`, `NO_ANSWER_MS`) |
 | Funded open waiting for the player's `channel_ready`: fnn refuses `abandon_channel`; a retry would lock another 400 CKB | commit `4f243b0`, `openTick` (parked opens) | Parked; does not hold an open slot |
 | Browser node dials its bootnode once; nothing redials | DECISIONS.md (first VPS run, "Peer not found") | `keepHubLink` every 5 s |
-| Receiver can't read keysend `custom_records` | docs/PAYMENTS.md, RESEARCH.md finding 2 | One invoice per answer, created on the player's device |
+| Receiver can't read keysend `custom_records` | docs/PAYMENTS.md ("Why invoices, not keysend") | One invoice per answer, created on the player's device |
 | Reverse payment player → hub fails: `Failed to build route, Insufficient balance: max outbound liquidity 0` | SPIKES.md S3 | Confirms one-way |
 
 ## 7. Data stores

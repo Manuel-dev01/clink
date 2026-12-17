@@ -35,6 +35,12 @@ export function showStats(showId: string) {
     if (p.ready_at && p.ready_at >= p.joined_at) toReady.push(p.ready_at - p.joined_at);
   }
   const everReady = players.filter((p) => p.ready_at).length;
+  // Came back: not a bot, and answered in an earlier show. Counts browser wallets, not people.
+  const before = db.prepare(
+    `SELECT 1 FROM show_players sp JOIN answers a ON a.show_id = sp.show_id AND a.pubkey = sp.pubkey
+     WHERE sp.pubkey = ? AND sp.show_id != ? AND sp.joined_at < ? LIMIT 1`,
+  );
+  const returning = players.filter((p) => deviceOf(p.user_agent) !== "bot" && before.get(p.pubkey, showId, p.joined_at)).length;
 
   const payouts = db.prepare("SELECT status, latency_ms, attempts, method FROM payouts WHERE show_id = ?").all(showId) as {
     status: string;
@@ -64,6 +70,7 @@ export function showStats(showId: string) {
       keysend: payouts.filter((p) => p.method === "keysend").length,
       latencyMs: { n: lat.length, p50: pct(lat, 50), p95: pct(lat, 95), max: lat.length ? Math.max(...lat) : null },
     },
+    returning,
     cashedOut: players.filter((p) => p.cashed_out_at && p.cashed_out_at >= p.joined_at).length,
   };
 }

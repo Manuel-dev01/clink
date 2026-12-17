@@ -11,10 +11,10 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Step | Command | Notes |
 |---|---|---|
 | Install | `npm install` | one `node_modules` for app, server, scripts (npm workspaces) |
-| fnn binary | `gh release download v0.10.1 -R nervosnetwork/fiber -p 'fnn_v0.10.1-<platform>*'` → unpack into `.local/bin/` | pinned v0.10.1. `scripts/run-node.sh` runs `.local/bin/fnn.exe` (Windows name); on macOS/Linux edit the path |
+| fnn binary | Download `fnn_v0.10.1-<platform>.tar.gz` from https://github.com/nervosnetwork/fiber/releases/tag/v0.10.1 (or `gh release download v0.10.1 -R nervosnetwork/fiber -p 'fnn_v0.10.1-<platform>*'`, which needs a GitHub CLI login) → unpack `fnn` into `.local/bin/` | pinned v0.10.1. `scripts/run-node.sh` runs `.local/bin/fnn` (or `fnn.exe` on Windows) |
 | fnn password | put any password in `.local/fnn-password` | `run-node.sh` exports it as `FIBER_SECRET_KEY_PASSWORD`; fnn encrypts the key file with it on first start |
 | Keys | `npx tsx scripts/keygen.ts hub treasury sponsor` | writes `.local/nodes/<name>/ckb/key` (hex, mode 600); prints addresses only |
-| Fund | `curl -X POST https://faucet-api.nervos.org/claim_events -H 'Content-Type: application/json' -d '{"claim_event":{"address_hash":"<ckt1…>","amount":"10000"}}'` | 10k CKB per claim, 300k / address / month, no captcha (DECISIONS.md) |
+| Fund | `curl -X POST https://faucet-api.nervos.org/claim_events -H 'Content-Type: application/json' -d '{"claim_event":{"address_hash":"<ckt1…>","amount":"10000"}}'` | 10k CKB per claim, 300k / address / month, no captcha (DECISIONS.md). Claim for the hub, the treasury and the sponsor |
 | Hub | `scripts/run-node.sh hub` | config `infra/fnn/hub.local.yml`: RPC 127.0.0.1:8227, P2P 8228, WS 8229. Log: `.local/nodes/hub/fnn.log` |
 | Hub info | `npx tsx scripts/rpc.ts node_info`; `npx tsx scripts/peer-id.ts` | peer id derived from the pubkey |
 | Split hub cells | `npx tsx scripts/split-cells.ts <hub address> 8 450` | one cell per concurrent channel open (S4). Signed by the treasury key |

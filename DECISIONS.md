@@ -2,10 +2,10 @@
 
 | Date (UTC) | Decision | Why |
 |---|---|---|
-| 2026-12-13 | Build Gbam! (live quiz, instant Fiber payouts) as the entry | Scored 4.42/5 against 4 other ideas (PLAN.md §11). Players only receive money, so there's no cold start for them. No quiz or game-show entry in the field. Can be validated with real shows this week. |
+| 2026-12-13 | Build Gbam! (live quiz, instant Fiber payouts) as the entry | Scored 4.42/5 against 4 other ideas (internal scoring, not in the repo). Players only receive money, so there's no cold start for them. No quiz or game-show entry in the field. Can be validated with real shows this week. |
 | 2026-12-13 | Follow the original timeline; submit by Dec 18, 18:00 UTC (hard deadline 23:59) | The organizers allow no extensions |
-| 2026-12-13 | Pin fnn 0.10.1 and fiber-js 0.10.1; no v0.11 release candidates; don't depend on @fiber-pay 0.3.3 | @fiber-pay 0.3.3 pins fiber-js ~0.9.1, and the v0.11 interfaces may change (RESEARCH.md §3) |
-| 2026-12-13 | The host sends each new player a reserve grant before opening their channel | The accepting side of a one-way channel funds its own reserve (RESEARCH.md §3, finding 1). To be confirmed by spike S3. |
+| 2026-12-13 | Pin fnn 0.10.1 and fiber-js 0.10.1; no v0.11 release candidates; don't depend on @fiber-pay 0.3.3 | @fiber-pay 0.3.3 pins fiber-js ~0.9.1, and the v0.11 interfaces may change (our research notes, not in the repo) |
+| 2026-12-13 | The host sends each new player a reserve grant before opening their channel | The accepting side of a one-way channel funds its own reserve (docs/ARCHITECTURE.md §4). To be confirmed by spike S3. |
 | 2026-12-13 | One invoice per answer, created on the player's device; keysend only as a fallback | The receiver can't read custom records. Invoices give proof of delivery and prevent double payouts (finding 2). |
 | 2026-12-13 | Run the Day 0 spikes locally (hub fnn on the laptop, browser nodes in headless Chrome via puppeteer-core) | No VPS or domain yet, and the Chrome extension wasn't connected. Local runs still prove the Fiber flow; WSS/TLS and phones wait for the VPS. |
 | 2026-12-13 | Reserve grant = **162 CKB** | S3: 101 CKB fails with "can not create change cell". The acceptor needs 100 CKB reserve + a ≥61 CKB change cell + fee. 162 worked. The player keeps all of it (100 back at close, ~62 as a change cell). |
@@ -38,4 +38,3 @@
 | 2026-12-15 | Self-serve hosting: anyone opens a room at `/host` with no account; each room has its own random host key (only its hash is stored). `HOST_TOKEN` moves to `/host?operator` | Owner: hosts create their own shows. Before this, one shared token controlled every show and questions had to be JSON. Rooms spend our testnet CKB, so they are capped (`ROOM_*`) and closed when nobody runs them. |
 | 2026-12-15 | Opens that fail on our side (CKB RPC or hub unreachable) are retried up to 10 times, with a wait, and don't use up the player's 3 attempts; the "stuck" timer is per channel | Local run: three RPC timeouts in a row marked a player "failed", the third open after only 25 s because the timer carried over (SPIKES R2). |
 | 2026-12-15 | Our fnn nodes use a small CKB RPC proxy on localhost that keeps the genesis block | fnn 0.10.1 downloads it (2.3 MB) for every funding, with a 10 s limit (SPIKES R2). Caching the chain tip as well was tried and dropped: no measured gain. |
-| | | |

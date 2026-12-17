@@ -10,7 +10,7 @@ One prize record for one correct answer: `(show, question, player)`. `UNIQUE (sh
 
 - When a question opens, the player's node pre-creates an invoice for exactly the prize (`new_invoice`, `Fibt`, 1 h expiry) and sends it with the answer.
 - Server checks before accepting (`server/src/invoices.ts`): currency `Fibt`; amount == prize; `payee_public_key` == the player's node; ≥ 5 min left; payment hash never seen before (an invoice can't be reused for another question).
-- Why invoices, not keysend: the receiver can't read `custom_records` (RESEARCH.md finding 2). With an invoice, the player's own `get_invoice` shows `Paid`, and the hub's `get_payment` returns a preimage that only the player's device knew → proof of delivery.
+- Why invoices, not keysend: the receiver can't read `custom_records` (fnn v0.10.1: keysend custom records are not exposed to the receiving node's RPC). With an invoice, the player's own `get_invoice` shows `Paid`, and the hub's `get_payment` returns a preimage that only the player's device knew → proof of delivery.
 
 ## States
 

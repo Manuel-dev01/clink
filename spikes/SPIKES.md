@@ -1,5 +1,7 @@
 # Day 0 spikes (Sun Dec 13, 2026)
 
+> Lab notes from Dec 13-16, kept as written. The unticked boxes are the plan as it stood that morning; results follow each step. Later results are in docs/PAYMENTS.md and docs/VALIDATION.md.
+
 Gate **G0** is at 19:00 UTC. Fill in the results as you go. Record measured numbers only; don't estimate any of them.
 
 Versions: **fnn v0.10.1** and **@nervosnetwork/fiber-js 0.10.1**. Network: CKB testnet. Explorer: https://explorer.nervos.org/aggron
@@ -9,7 +11,7 @@ Versions: **fnn v0.10.1** and **@nervosnetwork/fiber-js 0.10.1**. Network: CKB t
 Steps:
 - [ ] Set up a VPS (2–4 vCPU, 4–8 GB RAM) and a domain or subdomain for the hub.
 - [ ] Run fnn v0.10.1 with the testnet config. Keep the RPC on 127.0.0.1 only.
-- [ ] Put the fnn websocket listener behind nginx with TLS. See `../research/fiber-repo-docs/docs_fiber-node-wss.md`.
+- [ ] Put the fnn websocket listener behind nginx with TLS. See the WSS guide in Fiber's repo (`docs/fiber-node-wss.md`).
 - [ ] From a local fnn, `connect_peer` to `/dns4/<hub-domain>/tcp/<port>/wss/p2p/<hub-peer-id>`.
 - [ ] Fund the hub's address from https://faucet.nervos.org. Claim on several addresses: an older page says 10,000 CKB per address per 24 h, so check.
 
@@ -46,7 +48,7 @@ Results (local, headless Chrome 158 on Windows, driven by `scripts/spikes/s2.ts`
 
 ## S3: grant → one-way channel → payout → close (12:00–15:00). The critical spike.
 
-Why it matters: Fiber's code makes the accepting side lock its own reserve, about 100 CKB, even in a one-way channel (see `../RESEARCH.md`, finding 1). This spike confirms that and finds the smallest grant that works.
+Why it matters: Fiber's code makes the accepting side lock its own reserve, about 100 CKB, even in a one-way channel (docs/ARCHITECTURE.md §4). This spike confirms that and finds the smallest grant that works.
 
 Steps:
 1. [ ] Send the browser node's address a grant of **101 CKB**. Record the tx hash and the time until it's committed.
@@ -131,8 +133,10 @@ What this means for the product:
 
 | Device / browser | crossOriginIsolated | Boot (s) | Memory | Background → foreground behaviour | Channel survives reload? |
 |---|---|---|---|---|---|
-| Android Chrome | | | | | |
-| iPhone Safari | | | | | |
+| Android Chrome (emulator, Chrome 124, Android 15, Dec 16) | yes | wallet started 36 s after join (page side) | not measured in the emulator | paid 0.3 s after coming back from 20 s in the background | yes, 14 s |
+| iPhone Safari (simulator, Safari 26.5, iOS 26.5, Dec 17) | yes | 6.7 s | not measured | the page was only told it was hidden; paid 11.8 s after "coming back" | yes, 5.2 s |
+
+Simulated devices on GitHub runners (`.github/workflows/phones.yml`, runs 49739079376 and 49940289408), playing a full show on the live site. Not real phones: real memory limits, mobile data and battery savers are untested. The first iPhone run failed: Safari kept the reloaded page's old hub connection for about 72 s, the hub refused the new one, and the first prize was sent down the dead one (channel force-closed). Fixed by holding prizes until the page's own node reports a link, and dropping the dead connection (`registry.isUnlinked`, `dropDeadLink`).
 
 ## S6: sponsor escrow with hold invoices (Dec 13, 17:36–17:55 UTC)
 
@@ -142,7 +146,7 @@ What works as documented:
 - `new_invoice` with `payment_hash` and no `payment_preimage` makes a hold invoice; `parse_invoice` shows the `hash_algorithm` attr (`ckb_hash` when passed). Our hash is `ccc.hashCkb(preimage)` (`server/src/escrow.ts` `hashPreimage`), and fnn accepted the matching preimage in `settle_invoice`.
 - Paid hold invoice: hub `get_invoice` = `Received`, sponsor `get_payment` = `Inflight`, until `settle_invoice` (→ `Paid` / `Success`, the sponsor learns the preimage) or `cancel_invoice` (→ `Cancelled` / `Failed`, `failed_error: "InvoiceCancelled"`).
 
-Where fnn differs from the docs (`research/fiber-v0.10.1/rpc_README.md`):
+Where fnn differs from the docs (Fiber's RPC README at the v0.10.1 tag, `crates/fiber-lib/src/rpc/README.md`):
 - **`cancel_invoice` works on a `Received` (held) invoice.** The docs say "only when invoice is in status `Open` can be canceled". In v0.10.1 it cancelled a held invoice and failed the TLC back to the sender, whose balance was unchanged. The refund path in `server/src/escrow.ts` (`apply`, decision `cancel` with status `held`) relies on this.
 - **Invoice `expiry` does not end a hold.** A hold invoice with a 20 s expiry, paid at once and held for 40 s more, stayed `Received` and could still be settled. Expiry only limits when it can be paid. The real limit on a hold is the TLC's expiry, not tested here (see open issues).
 - While a TLC is held, the sender's `local_balance` still includes it; `offered_tlc_balance` shows the held amount. Only settle moves `local_balance` (`scripts/spikes/escrow.ts` step "whileHeld5s").

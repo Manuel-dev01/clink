@@ -83,3 +83,20 @@ test("player rows: answers, correct, CKB won, and showStats' ready / cash-out ru
 test("unknown show: empty rows", () => {
   assert.deepEqual(hostReport("nope"), { payouts: [], players: [] });
 });
+
+test("returning: players (not bots) who answered in an earlier show", async () => {
+  const { showStats } = await import("./stats.ts");
+  const { createShow } = await import("./show.ts");
+  const first = createShow({ title: "week 1", questions: [{ text: "a?", choices: ["x", "y"], answer: 0 }], maxPlayers: 5 });
+  const second = createShow({ title: "week 2", questions: [{ text: "a?", choices: ["x", "y"], answer: 0 }], maxPlayers: 5 });
+  const add = (pk: string, ua: string) => db.prepare("INSERT INTO players (pubkey, address, name, first_seen, last_seen, user_agent) VALUES (?, 'ckt1x', 'p', 0, 0, ?)").run(pk, ua);
+  add("02r1", "Mozilla/5.0 (Linux; Android 14)"); // played week 1 and answered
+  add("02r2", "Mozilla/5.0 (Linux; Android 14)"); // joined week 1 but never answered
+  add("02r3", "Mozilla/5.0 HeadlessChrome ClinkBot"); // a bot that came back
+  add("02r4", "Mozilla/5.0 (Windows NT 10.0)"); // new in week 2
+  for (const pk of ["02r1", "02r2", "02r3"]) db.prepare("INSERT INTO show_players (show_id, pubkey, joined_at) VALUES (?, ?, 100)").run(first.id, pk);
+  for (const pk of ["02r1", "02r3"]) db.prepare("INSERT INTO answers (show_id, q, pubkey, choice, received_at) VALUES (?, 0, ?, 0, 150)").run(first.id, pk);
+  for (const pk of ["02r1", "02r2", "02r3", "02r4"]) db.prepare("INSERT INTO show_players (show_id, pubkey, joined_at) VALUES (?, ?, 1000)").run(second.id, pk);
+  assert.equal(showStats(second.id).returning, 1);
+  assert.equal(showStats(first.id).returning, 0);
+});
