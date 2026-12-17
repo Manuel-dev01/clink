@@ -626,6 +626,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
                 <div className="hc-k">Invite players</div>
                 <div className="hc-url" data-host="join-url">{joinUrl}</div>
                 <p className="hc-small hc-mute">Ask them to open it a few minutes before you start: the first time, setting up a player's wallet takes one to three minutes.</p>
+                <p className="hc-small hc-mute">Trying it on one computer? Open the player link in a separate window, side by side with this one. A player tab left in the background gets its prize only when you switch back to it.</p>
                 <div className="hc-actions">
                   <CopyButton text={joinUrl} label="Copy player link" />
                 </div>

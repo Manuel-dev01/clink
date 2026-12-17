@@ -37,13 +37,15 @@ You need Chrome or Edge, on a computer or an Android phone. iPhone Safari has pa
 1. Open https://clink.45-32-179-191.sslip.io and press **Play a 3-question round alone**.
 2. Type a name and press **Join the show**.
 3. Wait while your wallet is set up. The page shows each step: the wallet starts, a 162 CKB welcome grant arrives on-chain, and a prize channel opens. This takes one to three minutes, the first time only.
-4. The round runs by itself: three questions, 20 seconds each, 10 CKB for each right answer. Answer one wrong to see that only right answers are paid.
+4. The round runs by itself: three questions, 20 seconds each, 10 CKB for each right answer. Keep the tab in front while you play. Answer one wrong to see that only right answers are paid.
 5. After each reveal the prize lands on your screen with its time in milliseconds.
 6. At the end press **Cash out**. The channel closes and your winnings plus the 100 CKB reserve go to your browser's CKB address. Follow it on the explorer link.
 
 Our own check of this path on the live site (17 Dec): both right answers paid 0.95 s and 1.25 s after the reveal, the wrong one not paid, cash-out on-chain 239 s after the first click.
 
 ### 2. Host a show (two browser windows, or a laptop and a phone)
+
+On one computer, put the host and the player in **separate windows side by side**, not two tabs of one window. A prize goes only to a page that is in front, so a player tab left in the background gets its prize when you switch back to it, and its time then looks slow.
 
 1. Open https://clink.45-32-179-191.sslip.io/host. No password. Load a sample set or type your own questions, then press **Create show**.
 2. The prize pool locks: a demo sponsor pays one hold invoice per question to the show's payment hub. **Ready check** shows it.
