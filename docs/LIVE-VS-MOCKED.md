@@ -12,7 +12,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Invoice per answer, created on the player's device | Live | S3 `get_invoice` → Paid; all e2e payouts by invoice |
 | Payouts at reveal (`send_payment` / `get_payment`) | Live | S4 10/10; e2e local 4/4; e2e VPS 7/7, p50 665 ms (docs/PAYMENTS.md) |
 | Payout retries: fresh invoice, keysend fallback | Built. Fresh-invoice retry paid a prize in two local robustness runs (D, H in docs/PAYMENTS.md). Keysend worked in S3 (118 ms) but no show has needed it | `server/src/payouts.ts`; live shows so far: `retried: 0, keysend: 0` |
-| Double-payout guard | Built (DB unique keys) | `server/src/db.ts:97`, `answers_invoice_hash` index |
+| Double-payout guard | Built (DB unique keys) | `UNIQUE (show_id, q, pubkey)` on `payouts` and the `answers_invoice_hash` index in `server/src/db.ts` |
 | Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e bot close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
 | Keep channel for next show | Live | Returning bots played on the live site over channels they already had: show `259a8cd0`, 3 bots, 14 of 14 paid |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
@@ -26,7 +26,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Phones (Android Chrome, iPhone Safari) | Simulated only. A full show on the live site passed in an Android emulator (Chrome 124, show `04183f73`, 3/3 paid, run 49739079376) and in an iPhone simulator (Safari 26.5, show `ee2d2c92`, 3/3 paid, run 49940289408) after a fix for Safari keeping a reloaded page's old hub connection. Real phones: not tested yet | `.github/workflows/phones.yml`, `scripts/phone-check.ts` |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |
-| Uncooperative (force) close from the app | Not built in the UI | `app/src/player/node.ts:72` (cooperative only) |
+| Uncooperative (force) close from the app | Not built in the UI | `cashOut` in `app/src/player/node.ts` (cooperative only) |
 | Docker compose for local run | Runs: GitHub Actions starts it on an empty machine and plays a 2-bot show (run 49671604188) | `infra/docker/`; docs/RUNBOOK.md §1b |
 | Own CKB node | Not built; uses public testnet RPC | `server/.env.example` |
 

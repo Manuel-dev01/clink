@@ -103,7 +103,7 @@ Found Dec 13, 12:30 UTC, when the bot players never accepted the hub's channel w
 ## S4: concurrency (15:00–17:00)
 
 Steps:
-- [ ] Split the hub wallet into about 60 cells of about 450 CKB each (`scripts/split-cells`).
+- [ ] Split the hub wallet into about 60 cells of about 450 CKB each (`scripts/split-cells.ts`).
 - [ ] Use 10 browser tabs or bot nodes. Batch the grants into one transaction, then run 10 `open_channel` calls in parallel. Record successes, failures and errors.
 - [ ] Run 10 payouts in parallel. Record p50/p95 latency and any failures.
 

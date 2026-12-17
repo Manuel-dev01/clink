@@ -20,7 +20,7 @@ Context: `PROJECT_DETAILS.md` (Market, Business model, Go-to-market). Check ever
 
 - TODO(owner): sponsor fee (PROJECT_DETAILS.md says 15–20% platform fee on the prize pool).
 - TODO(owner): host subscriptions.
-- TODO(owner): onboarding cost per new player. Fact from the repo: grant = 162 CKB per new player (`server/src/config.ts:34`); the player keeps all of it (SPIKES.md S3). Hub also locks 400 CKB per open channel, 300 spendable as prizes, the rest returned at close. TODO(owner): USD value with date and price source.
+- TODO(owner): onboarding cost per new player. Fact from the repo: grant = 162 CKB per new player (`GRANT_CKB`, `server/src/config.ts`); the player keeps all of it (SPIKES.md S3). Hub also locks 400 CKB per open channel, 300 spendable as prizes, the rest returned at close. TODO(owner): USD value with date and price source.
 
 ## 5. Go-to-market
 

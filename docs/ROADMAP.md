@@ -20,7 +20,7 @@ For each item: TODO(owner) — why, what it depends on, rough order.
 - TODO(owner): native mobile (FFI) or Telegram Mini App.
 - TODO(owner): sybil controls.
 - TODO(owner): off-ramp partners.
-- TODO(owner): force close from the app if the hub disappears (not in the UI today, `app/src/player/node.ts:72`).
+- TODO(owner): force close from the app if the hub disappears (not in the UI today; `cashOut` in `app/src/player/node.ts` is cooperative only).
 - TODO(owner): own CKB node or a closer RPC (opens are slow partly because funding builds make many RPC calls, SPIKES.md S4).
 - TODO(owner): encrypted key storage / backup for the browser wallet (keys are unencrypted in IndexedDB today, `app/src/lib/keystore.ts`).
 

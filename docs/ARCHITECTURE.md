@@ -9,14 +9,14 @@ Live deployment: https://clink.45-32-179-191.sslip.io (app) and `hub.45-32-179-1
 | Component | What it is | Where | Code / config |
 |---|---|---|---|
 | Player app | Vite + React SPA. Routes `/s/:id` (player), `/host`, `/screen/:id`, `/proof/:id` | Browser; served by nginx from `/opt/gbam/app/dist` | `app/src/main.tsx`, `app/src/player/PlayerApp.tsx` |
-| In-browser Fiber node | fiber-js 0.10.1 (WASM + workers in one ~16 MB ESM file). Only bootnode = the hub. Auto-accepts the hub's channel | Player's browser tab. Needs `crossOriginIsolated` (COOP/COEP) | `app/src/lib/fiberNode.ts:45` (`buildConfig`), `:60` (`startPlayerNode`) |
+| In-browser Fiber node | fiber-js 0.10.1 (WASM + workers in one ~16 MB ESM file). Only bootnode = the hub. Auto-accepts the hub's channel | Player's browser tab. Needs `crossOriginIsolated` (COOP/COEP) | `app/src/lib/fiberNode.ts` (`buildConfig`, `startPlayerNode`) |
 | Player keys | `fiberKey` (node identity) + `ckbKey` (on-chain: receives grant, funds reserve, signs close). Unencrypted | IndexedDB `gbam-keys` / store `kv` / key `keys:main` | `app/src/lib/keystore.ts` |
 | Show server | Node + TypeScript (Fastify, @fastify/websocket), run with `tsx`. Show engine, grant batcher, channel-open queue, payout engine, event log, HTTP API, WebSocket | VPS, `127.0.0.1:8787`, systemd `gbam-server` | `server/src/main.ts` |
 | Hub | fnn v0.10.1. Opens one-way channels to players, pays their invoices | VPS, systemd `gbam-hub`; P2P `0.0.0.0:8228`; RPC `127.0.0.1:8227` | `infra/fnn/hub.prod.yml`, `server/src/hub.ts` |
-| Treasury | A plain secp256k1 testnet key (not an fnn node). Signs batched reserve-grant txs; also used to top up the hub in separate cells | Key file `/opt/gbam/.secrets/treasury.key`, read by the server | `server/src/ckb.ts:33` (`sendGrantTx`), `scripts/lib/grant.ts` |
+| Treasury | A plain secp256k1 testnet key (not an fnn node). Signs batched reserve-grant txs; also used to top up the hub in separate cells | Key file `/opt/gbam/.secrets/treasury.key`, read by the server | `server/src/ckb.ts` (`sendGrantTx`), `scripts/lib/grant.ts` |
 | Sponsor fnn + escrow | A second fnn v0.10.1 in the sponsor's role (run by us in our shows). Pays one hold invoice per question, each with the answer-key commitment in its description; the hub settles questions that paid out and cancels the rest (refund). Details: docs/PAYMENTS.md "Sponsor escrow" | VPS, systemd `gbam-sponsor`, P2P and RPC on 127.0.0.1 only. Local: RPC 8237, P2P 8238, WS 8239 | `server/src/escrow.ts`, `infra/fnn/sponsor.prod.yml`, `infra/fnn/sponsor.local.yml` |
 | nginx | TLS (Let's Encrypt via certbot standalone). App domain: static app + COOP/COEP/CORP headers, proxies `/api/` and `/ws` to 8787. Hub domain: WSS terminated and proxied to fnn `127.0.0.1:8228` | VPS, nginx 1.24.0 (Ubuntu package) | `infra/nginx/gbam.conf` |
-| CKB testnet RPC | Public endpoints `https://testnet.ckbapp.dev/`, `https://testnet.ckb.dev/rpc`. Browser nodes get one of them round-robin from `/api/config`; server and hub use `testnet.ckbapp.dev` | Public (Cloudflare-fronted, SPIKES.md S4) | `server/src/config.ts:26-28`, `infra/fnn/hub.prod.yml` (`ckb.rpc_url`) |
+| CKB testnet RPC | Public endpoints `https://testnet.ckbapp.dev/`, `https://testnet.ckb.dev/rpc`. Browser nodes get one of them round-robin from `/api/config`; the server uses `testnet.ckbapp.dev`; the hub and sponsor nodes reach it through a small local proxy (`gbam-ckb-proxy`, 127.0.0.1:8115) that keeps the genesis block (SPIKES.md R2) | Public (Cloudflare-fronted, SPIKES.md S4) | `server/src/config.ts` (`ckbRpcUrls`, `ckbRpcServer`), `server/src/ckbProxy.ts`, `infra/systemd/gbam-ckb-proxy.service` |
 
 Supporting scripts: `scripts/keygen.ts`, `scripts/peer-id.ts`, `scripts/split-cells.ts`, `scripts/balance.ts`, `scripts/rpc.ts`, `scripts/bots/bots.ts` (labelled headless-Chrome bots running the real player app), `scripts/e2e-show.ts`, `scripts/spikes/s{2,3,4}.ts`.
 
@@ -103,21 +103,21 @@ Code for each step:
 
 | Step | Code |
 |---|---|
-| Node start, auto-accept config | `app/src/lib/fiberNode.ts:45-58`, `:60-81` |
-| Threshold passed by the app (channel − 100) | `app/src/player/PlayerApp.tsx:77` |
-| Redial hub every 5 s if missing from `list_peers` | `app/src/player/node.ts:48` (`keepHubLink`) |
-| Abandon own stale half-open channels (>90 s) on boot | `app/src/player/node.ts:82` |
-| hello → upsert player → join → onboard | `server/src/main.ts:192-212`, `server/src/onboarding.ts:72-92` |
-| Grant batcher | `server/src/onboarding.ts:110-141`, `server/src/ckb.ts:33-45` |
-| Open queue (concurrency 8, max 3 attempts, abandon unanswered opens after 60 s, park funded opens) | `server/src/onboarding.ts:149-223`, `:295-305` |
-| Invoice per answer | `app/src/player/node.ts:12`, `server/src/invoices.ts:15` |
-| Reveal → payouts | `server/src/show.ts:208-230`, `server/src/payouts.ts:77` |
-| Payout attempts / retries / reconcile | `server/src/payouts.ts:150` (`attempt`), `:280` (`reconcile`), `:304` (`recover`); rules in `docs/PAYMENTS.md` |
-| Commit–reveal | `server/src/commit.ts`, `server/src/show.ts:41-53` (commit at create), `:240-252` (reveal at end); browser check `app/src/lib/commit.ts` |
-| Cash-out | `app/src/player/node.ts:72` (`cashOut`); server notices the closed channel in `server/src/onboarding.ts:264-281` |
-| Proof data | `server/src/main.ts:74-102` (`/api/shows/:id/proof`), `app/src/proof/ProofApp.tsx` |
+| Node start, auto-accept config | `app/src/lib/fiberNode.ts` (`buildConfig`, `startPlayerNode`) |
+| Threshold passed by the app (channel − 100) | `app/src/player/useWallet.ts` (`useWalletNode`, `minChannelCkb`) |
+| Redial the hub when missing from `list_peers`; tell the server whether the node is linked | `app/src/player/node.ts` (`keepHubLink`) |
+| Abandon own stale half-open channels (>90 s) on boot | `app/src/player/node.ts` (`abandonStaleOpens`) |
+| hello → upsert player → join → onboard | `server/src/main.ts` (`case "hello"` in `/ws`), `server/src/onboarding.ts` (`upsertPlayer`, `onboard`) |
+| Grant batcher (only to nodes the hub can see) | `server/src/onboarding.ts` (`grantWave`), `server/src/ckb.ts` (`sendGrantTx`) |
+| Open queue (concurrency 8; 3 attempts for failures on the player's side, up to 10 for ours such as an RPC timeout; abandon unanswered opens after 60 s; park funded opens) | `server/src/onboarding.ts` (`openTick`, `abandonAndRetry`, `retryOrFail`) |
+| Invoice per answer | `app/src/player/node.ts` (`makeInvoice`), `server/src/invoices.ts` (`checkInvoice`) |
+| Reveal → payouts | `server/src/show.ts` (`reveal`), `server/src/payouts.ts` (`createPayouts`) |
+| Payout attempts / retries / reconcile | `server/src/payouts.ts` (`canReceive`, `attempt`, `reconcile`, `recover`); rules in `docs/PAYMENTS.md` |
+| Commit–reveal | `server/src/commit.ts`, `server/src/show.ts` (`createShow` commits, `end` reveals); browser check `app/src/lib/commit.ts` |
+| Cash-out | `app/src/player/node.ts` (`cashOut`); server notices the closed channel in `server/src/onboarding.ts` (`channelGone`) |
+| Proof data | `server/src/main.ts` (route `/api/shows/:id/proof`), `server/src/show.ts` (`proofData`), `app/src/proof/ProofApp.tsx` |
 
-Onboarding stages (`players.stage`): `new → grant_queued → granting → open_queued → opening → ready` or `failed` (`server/src/onboarding.ts:3`). Returning players with a ready channel skip grant and open; players with ≥ 162 CKB on-chain skip the grant (`onboarding.ts:87-90`).
+Onboarding stages (`players.stage`): `new → grant_queued → granting → open_queued → opening → ready` or `failed` (comment at the top of `server/src/onboarding.ts`). Returning players with a ready channel skip grant and open; players with ≥ 162 CKB on-chain skip the grant (`onboard`).
 
 ## 4. Finding 1: the reserve grant
 
@@ -133,7 +133,7 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
   - 162 CKB grant: works. Grant tx `0x9d41e350…726c`, committed in 22.9 s.
   - Close: player output 124.99999472 CKB = 25 winnings + 100 reserve − 0.00000528 fee. Close tx `0x52366882…3dad`.
   - Player keeps all of the grant: 100 back at close, ~62 CKB change cell on-chain from the start.
-- In the product: `GRANT_CKB=162` (`server/src/config.ts:34`), comment `server/src/onboarding.ts:5-7`; app constant `RESERVE_CKB = 100n` (`app/src/lib/fiberNode.ts:20`).
+- In the product: `GRANT_CKB=162` (`server/src/config.ts`, `grantShannons`), explained at the top of `server/src/onboarding.ts`; app constant `RESERVE_CKB = 100n` (`app/src/lib/fiberNode.ts`).
 - Line numbers above were checked against the v0.10.1 tag on GitHub on 2026-12-13. The develop snapshot `b417b1d` used in RESEARCH.md has the same functions at `channel.rs:6305/6361/6369`.
 
 ## 5. Finding 2: the auto-accept threshold excludes the opener's reserve
@@ -147,7 +147,7 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
     - fnn v0.10.1: inline in `crates/fiber-lib/src/fiber/network.rs:1776-1778`.
     - develop `b417b1d` snapshot: `will_auto_accept_open_channel`, `network.rs:8976` (check at `:8982`).
   - The app had set the threshold to 400 (channel size); 300 < 400 → no auto-accept.
-- Fix: threshold = channel size − 100 (`app/src/player/PlayerApp.tsx:77`, explained in `app/src/lib/fiberNode.ts:26-31`).
+- Fix: threshold = channel size − 100 (`app/src/player/useWallet.ts`, `useWalletNode`; explained on `minChannelCkb` in `app/src/lib/fiberNode.ts`).
 - The `open_channel` RPC's `funding_amount` includes the reserve; the acceptor's threshold is compared without it. Not stated in the docs/config help (SPIKES.md). TODO(owner): decide whether to report this to the Fiber team.
 
 ## 6. Other measured constraints that shaped the design
@@ -155,10 +155,10 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
 | Fact | Evidence | Design consequence |
 |---|---|---|
 | fnn won't reuse a cell an in-flight funding tx is spending: 10 parallel opens on 2 cells → 1 ready, 9 dropped (`need more capacity, value=25.00000355`) | SPIKES.md S4 run 1 | Hub wallet pre-split into many cells (`scripts/split-cells.ts`); VPS hub funded with 40 × 450 CKB cells (DECISIONS.md) |
-| Failed opens are kept as `Closed` + `FUNDING_ABORTED` with `failure_detail`, hidden from plain `list_channels` | SPIKES.md S4 correction | Open queue reads `only_pending: true` to get the reason, then retries (`onboarding.ts:248-262`) |
+| Failed opens are kept as `Closed` + `FUNDING_ABORTED` with `failure_detail`, hidden from plain `list_channels` | SPIKES.md S4 correction | Open queue reads `only_pending: true` to get the reason, then retries (`failedOpenReason` in `server/src/onboarding.ts`) |
 | Hub builds funding txs one at a time in its NetworkActor, ~16–20 s each | SPIKES.md S4 run 2 (`UpdateChannelFunding` 15,547–20,647 ms) | Opens start in the lobby; open p50 281.9 s for 9 parallel |
-| Unanswered open stays in `OUR_INIT_SENT` indefinitely | SPIKES.md S4 | Abandon after 60 s and retry (`onboarding.ts:179-182`) |
-| Funded open waiting for the player's `channel_ready`: fnn refuses `abandon_channel`; a retry would lock another 400 CKB | commit `4f243b0`, `onboarding.ts:165-176` | Parked; does not hold an open slot |
+| Unanswered open stays in `OUR_INIT_SENT` indefinitely | SPIKES.md S4 | Abandon after 60 s and retry (`openTick`, `NO_ANSWER_MS`) |
+| Funded open waiting for the player's `channel_ready`: fnn refuses `abandon_channel`; a retry would lock another 400 CKB | commit `4f243b0`, `openTick` (parked opens) | Parked; does not hold an open slot |
 | Browser node dials its bootnode once; nothing redials | DECISIONS.md (first VPS run, "Peer not found") | `keepHubLink` every 5 s |
 | Receiver can't read keysend `custom_records` | docs/PAYMENTS.md, RESEARCH.md finding 2 | One invoice per answer, created on the player's device |
 | Reverse payment player → hub fails: `Failed to build route, Insufficient balance: max outbound liquidity 0` | SPIKES.md S3 | Confirms one-way |
@@ -167,12 +167,12 @@ A new browser wallet holds 0 CKB. The acceptor of a one-way channel still has to
 
 | Store | Location | Contents |
 |---|---|---|
-| Server SQLite (`node:sqlite`, WAL) | `DB_PATH`; default `.local/gbam.sqlite`; on the VPS `/opt/gbam/data/gbam.sqlite` (path suggested by `infra/setup-vps.sh`; TODO(owner): confirm the live `.env` value) | Tables `shows`, `players`, `show_players`, `answers`, `payouts`, `payout_attempts`, `grants`, `events` (`server/src/db.ts:13-133`). Amounts in shannons. `events` is append-only and feeds the proof page |
-| Hub fnn store | `/opt/gbam/data/hub` (`-d` in `infra/systemd/gbam-hub.service`) | Channel state, payments, invoices. `store_sync_writes: true` (`hub.prod.yml:20`) |
+| Server SQLite (`node:sqlite`, WAL) | `DB_PATH`; default `.local/gbam.sqlite`; on the VPS `/opt/gbam/data/gbam.sqlite` (path suggested by `infra/setup-vps.sh`; TODO(owner): confirm the live `.env` value) | Tables `shows`, `players`, `show_players`, `answers`, `payouts`, `payout_attempts`, `grants`, `events` (`server/src/db.ts`). Amounts in shannons. `events` is append-only and feeds the proof page |
+| Hub fnn store | `/opt/gbam/data/hub` (`-d` in `infra/systemd/gbam-hub.service`) | Channel state, payments, invoices. `store_sync_writes: true` (`infra/fnn/hub.prod.yml`) |
 | Hub key | `/opt/gbam/data/hub/ckb/key` | Encrypted by fnn on first start with `FIBER_SECRET_KEY_PASSWORD` from `/opt/gbam/.secrets/fnn.env` |
 | Treasury key | `/opt/gbam/.secrets/treasury.key` (`TREASURY_KEY_PATH`) | Plain hex secp256k1 key, mode 600 |
 | Player keys | Browser IndexedDB `gbam-keys` | `keys:main` = `{fiberKey, ckbKey, createdAt}`, unencrypted (`keystore.ts`) |
-| Player fiber-js store | Browser IndexedDB, name argument `gbam-testnet-main` (`fiberNode.ts:69`) | Player's channel state |
+| Player fiber-js store | Browser IndexedDB, name argument `gbam-testnet-main` (`startPlayerNode`) | Player's channel state |
 | CKB testnet | chain | Grant txs, channel funding outpoints, close txs (linked from the proof page) |
 
 ## 8. Ports
@@ -202,10 +202,10 @@ What the hub **cannot** do:
 - Reuse an invoice for two answers (payment hash uniqueness, `server/src/invoices.ts`, `server/src/db.ts` unique index `answers_invoice_hash`), or create a second payout for the same answer (`UNIQUE (show_id, q, pubkey)` on `payouts`, `server/src/db.ts`). One rare case after a force close can still pay twice (docs/PAYMENTS.md, "Possible double payment").
 
 Limits on the player side:
-- Keys are unencrypted in IndexedDB; clearing site data loses the wallet and anything still in the channel (`keystore.ts:1-3`). Each show ends with a Cash out / Keep prompt.
-- The app only implements cooperative close (`node.ts:72`). If the hub disappears, a force close is not exposed in the UI. TODO(owner): decide whether to add it or document it as a limit.
+- Keys are unencrypted in IndexedDB; clearing site data loses the wallet and anything still in the channel (`app/src/lib/keystore.ts`). Each show ends with a Cash out / Keep prompt.
+- The app only implements cooperative close (`cashOut` in `app/src/player/node.ts`). If the hub disappears, a force close is not exposed in the UI. TODO(owner): decide whether to add it or document it as a limit.
 - Payouts need the player's page open and in front: a prize for a closed or hidden page waits, without using an attempt, and is paid when the page is back (docs/PAYMENTS.md, rule 7).
-- One wallet per browser profile: a Web Lock `gbam-wallet` stops a second tab starting the node (`PlayerApp.tsx:48`).
+- One wallet per browser profile: a Web Lock `gbam-wallet` stops a second tab starting the node (`useWalletLock` in `app/src/player/useWallet.ts`).
 
 Operator-side secrets:
 - Hosting (`server/src/rooms.ts`): anyone can open a room at `/host`. The server returns a random host key once and stores only its SHA-256; the key runs that room and no other. The browser keeps it in localStorage (`clink-rooms`), and the private host link carries it after `#`, which browsers don't send to servers. Losing both means losing control of the room.
