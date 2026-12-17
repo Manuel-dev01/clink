@@ -1,9 +1,11 @@
 # Local runs only (infra/docker/compose.yml). Testnet. The VPS uses systemd instead (infra/setup-vps.sh).
-# x86_64: the pinned fnn release is an x86_64 binary.
-FROM --platform=linux/amd64 node:24-bookworm-slim AS base
+# Native on x86_64 and on ARM (Apple Silicon, ARM Linux): the pinned fnn release ships both Linux builds.
+FROM node:24-bookworm-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 ARG FNN_VERSION=v0.10.1
-RUN curl -fsSL "https://github.com/nervosnetwork/fiber/releases/download/${FNN_VERSION}/fnn_${FNN_VERSION}-x86_64-linux-portable.tar.gz" -o /tmp/fnn.tgz \
+ARG TARGETARCH
+RUN case "${TARGETARCH:-amd64}" in amd64) A=x86_64 ;; arm64) A=aarch64 ;; *) echo "unsupported CPU: $TARGETARCH" >&2; exit 1 ;; esac \
+  && curl -fsSL "https://github.com/nervosnetwork/fiber/releases/download/${FNN_VERSION}/fnn_${FNN_VERSION}-${A}-linux-portable.tar.gz" -o /tmp/fnn.tgz \
   && mkdir /tmp/fnn && tar -xzf /tmp/fnn.tgz -C /tmp/fnn \
   && install -m 755 "$(find /tmp/fnn -name fnn -type f | head -1)" /usr/local/bin/fnn \
   && rm -rf /tmp/fnn /tmp/fnn.tgz && fnn --version

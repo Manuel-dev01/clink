@@ -37,3 +37,38 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: docker-show, path: .local/e2e-host, include-hidden-files: true }
+
+  # The same stack on ARM (as on an Apple Silicon Mac): native fnn and Node, then a two-bot show run
+  # through the host API, and every prize must be paid.
+  stack-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      COMPOSE: docker compose -f infra/docker/compose.yml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: $COMPOSE build
+      - run: $COMPOSE --profile bots build bots
+      - name: Start (first run claims testnet CKB and opens the sponsor's channel)
+        run: |
+          $COMPOSE up -d
+          for i in $(seq 1 120); do curl -fsS 127.0.0.1:8787/api/health && exit 0; sleep 5; done
+          exit 1
+      - name: A full show with two bots, through the host API
+        run: |
+          set -euo pipefail
+          echo "HOST_TOKEN=local-docker-only" > server/.env
+          ID=$(npx tsx scripts/e2e-show.ts create content/warmup.json 3 20)
+          echo "show $ID"
+          $COMPOSE run --rm -T bots "$ID" 2 --key content/warmup.json --accuracy 1 --cashout-all --exit-on-end > bots.log 2>&1 &
+          npx tsx scripts/e2e-show.ts run "$ID" 2
+          P=$(curl -fsS "127.0.0.1:8787/api/shows/$ID/proof")
+          echo "$P" | jq -c '.stats.payouts'
+          echo "$P" | jq -e '(.payouts | length) > 0 and all(.payouts[]; .status == "success")' > /dev/null || { echo "::error::not every prize was paid"; exit 1; }
+          wait || true
+          tail -20 bots.log
+      - if: always()
+        run: $COMPOSE ps -a; $COMPOSE logs --no-color --tail 80
