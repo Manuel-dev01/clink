@@ -33,3 +33,19 @@ test("one visible socket is enough", () => {
   registry.removePlayer("pk3", a);
   assert.equal(registry.isHidden("pk3"), false);
 });
+
+test("prizes wait until a page says its own node is linked to the hub", () => {
+  const a = sink(), b = sink();
+  registry.addPlayer("pk4", a);
+  assert.equal(registry.isUnlinked("pk4"), false, "a page that has not reported is not held back");
+  registry.setLinked(a, false);
+  assert.equal(registry.isUnlinked("pk4"), true);
+  registry.addPlayer("pk4", b);
+  assert.equal(registry.isUnlinked("pk4"), false, "one page without a complaint is enough");
+  registry.setLinked(b, false);
+  registry.setLinked(a, true);
+  assert.equal(registry.isUnlinked("pk4"), false);
+  registry.removePlayer("pk4", a);
+  registry.removePlayer("pk4", b);
+  assert.equal(registry.isUnlinked("pk4"), false);
+});

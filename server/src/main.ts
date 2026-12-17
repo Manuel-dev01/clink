@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { config } from "./config.ts";
 import { db } from "./db.ts";
 import { eventsFor, logEvent } from "./events.ts";
-import { hubState, startHubState } from "./hubState.ts";
+import { dropDeadLink, hubState, startHubState } from "./hubState.ts";
 import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
 import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
 import { answer, createShow, end, getShow, join, next, parseStartsAt, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
@@ -210,7 +210,7 @@ app.get("/api/host/treasury", async (req) => {
 // ---------------------------------------------------------------- WebSocket protocol
 //
 // client → server: hello{showId,pubkey,address,name} | watch{showId} | answer{q,choice,invoice}
-//                  | invoice_for{payoutId,invoice} | visibility{visible} | cashout_started | cheer{q} | ping
+//                  | invoice_for{payoutId,invoice} | visibility{visible} | hub_link{up,stuck} | cashout_started | cheer{q} | ping
 // server → client: state, me{name,k}, grant_sent, channel_status, question, reveal, payout, request_invoice,
 //                  show_end, answer_ok, hub_peer{connected}, hub_ok{ok}, leaderboard, my_rank,
 //                  cheer{name,k,q}, cheer_ok{q}, error, pong
@@ -232,6 +232,8 @@ app.register(async (f) => {
       } catch {
         return fail(undefined, "bad json");
       }
+      // "null" and "5" are valid JSON: reading msg.t of null here would throw and take the server down.
+      if (typeof msg !== "object" || msg === null) return fail(undefined, "bad message");
       try {
         switch (msg.t) {
           case "ping":
@@ -297,6 +299,13 @@ app.register(async (f) => {
           case "visibility": {
             // The page went to the background or came back. Payouts wait while it's hidden (payouts.ts).
             registry.setVisible(sink, msg.visible !== false);
+            return;
+          }
+
+          case "hub_link": {
+            // Whether the page's own node is linked to the hub. Payouts wait while it isn't (payouts.ts).
+            registry.setLinked(sink, msg.up === true);
+            if (msg.stuck === true && msg.up !== true && pubkey) await dropDeadLink(pubkey);
             return;
           }
 

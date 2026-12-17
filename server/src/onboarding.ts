@@ -25,6 +25,7 @@ export interface PlayerRow {
   open_attempts: number;
   open_started_at: number | null;
   channel_id: string | null;
+  cashed_out_at: number | null;
   channel_outpoint: string | null;
   ready_at: number | null;
   first_seen: number;
@@ -308,13 +309,15 @@ async function channelGone(p: PlayerRow, reonboard = true) {
     // Wait until it is Closed: while ShuttingDown the shutdown tx hash is not known yet.
     if (ch && ch.state.state_name !== "Closed") return;
     const closeTx = ch?.shutdown_transaction_hash ?? null;
+    const forced = /UNCOOPERATIVE/.test(ch?.state.state_flags ?? "");
+    const cashedOutAt = forced ? p.cashed_out_at : now(); // a force close is not the player's cash-out
     // A hello may have re-onboarded the player meanwhile: record the close, keep the newer stage.
-    if (getPlayer(p.pubkey)?.stage === "ready") setStage(p.pubkey, "new", "channel closed", { cashed_out_at: now(), close_tx: closeTx });
-    else db.prepare("UPDATE players SET cashed_out_at = ?, close_tx = ? WHERE pubkey = ?").run(now(), closeTx, p.pubkey);
+    if (getPlayer(p.pubkey)?.stage === "ready") setStage(p.pubkey, "new", "channel closed", { cashed_out_at: cashedOutAt, close_tx: closeTx });
+    else db.prepare("UPDATE players SET cashed_out_at = ?, close_tx = ? WHERE pubkey = ?").run(cashedOutAt, closeTx, p.pubkey);
     logEvent(null, "channel_closed", { pubkey: p.pubkey, channelId: p.channel_id, closeTx, flags: ch?.state.state_flags ?? null });
     // A force close (not the player's own cash-out) while they're still in the show: start a new
     // channel now instead of waiting for their next hello, or every later prize waits for a reload.
-    if (reonboard && /UNCOOPERATIVE/.test(ch?.state.state_flags ?? "") && registry.isOnline(p.pubkey) && getPlayer(p.pubkey)?.stage === "new") {
+    if (reonboard && forced && registry.isOnline(p.pubkey) && getPlayer(p.pubkey)?.stage === "new") {
       logEvent(null, "reonboard_after_force_close", { pubkey: p.pubkey, channelId: p.channel_id });
       void onboard(p.pubkey).catch(() => {});
     }

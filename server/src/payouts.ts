@@ -163,7 +163,7 @@ export function resendInvoiceRequests(pubkey: string) {
  * channel, the node connected, and the page not reported hidden (a locked phone may freeze it).
  */
 function canReceive(pubkey: string) {
-  return !!readyChannel(pubkey) && hubState.peers.has(pubkey) && !registry.isHidden(pubkey);
+  return !!readyChannel(pubkey) && hubState.peers.has(pubkey) && !registry.isHidden(pubkey) && !registry.isUnlinked(pubkey);
 }
 
 function requestInvoice(p: PayoutRow) {

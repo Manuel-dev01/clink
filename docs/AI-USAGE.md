@@ -20,8 +20,8 @@ From DECISIONS.md: build Clink! as the entry; Gate G0 option A; solo team; VPS c
 
 ## Limits of this record
 
-- Git history has 2 commits (both 2026-12-13); the first contains the whole first cut, so the history does not separate AI-written from hand-written lines.
-- Both commits are authored by the owner, with no AI co-author lines (by the owner's rule).
+- The first commit (2026-12-13) contains the whole first cut, and the history does not separate AI-written from hand-written lines.
+- All commits are authored by the owner, with no AI co-author lines (by the owner's rule).
 
 ## TODO(owner)
 

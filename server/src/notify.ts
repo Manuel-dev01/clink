@@ -6,6 +6,7 @@ export interface Sink {
 const players = new Map<string, Set<Sink>>(); // pubkey -> sockets (normally one)
 const showSinks = new Map<string, Set<Sink>>(); // showId -> players, screens and hosts watching it
 const hidden = new WeakSet<Sink>(); // player sockets whose page reported document.visibilityState = "hidden"
+const unlinked = new WeakSet<Sink>(); // player sockets whose node reported that it is not linked to the hub
 const away = new Set<string>(); // players whose last socket closed while their page was hidden
 
 function add<K>(m: Map<K, Set<Sink>>, k: K, s: Sink) {
@@ -42,6 +43,16 @@ export const registry = {
   isHidden: (pubkey: string) => {
     const set = players.get(pubkey);
     return set ? [...set].every((s) => hidden.has(s)) : away.has(pubkey);
+  },
+  setLinked: (s: Sink, linked: boolean) => (linked ? unlinked.delete(s) : unlinked.add(s)),
+  /**
+   * Every page of this player says its own node has no link to the hub. The hub may still list them:
+   * iPhone Safari keeps a reloaded page's old connection open for about a minute, and a payment sent
+   * down it is never answered, so the hub force-closes the channel (SPIKES.md S5).
+   */
+  isUnlinked: (pubkey: string) => {
+    const set = players.get(pubkey);
+    return !!set && [...set].every((s) => unlinked.has(s));
   },
 };
 

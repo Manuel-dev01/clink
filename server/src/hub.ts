@@ -89,6 +89,7 @@ export const hub = {
       auto_accept_channel_ckb_funding_amount?: Hex;
     }>("node_info"),
   listPeers: () => rpc<{ peers: { pubkey: string; address: string }[] }>("list_peers"),
+  disconnectPeer: (pubkey: string) => rpc<null>("disconnect_peer", { pubkey }),
   listChannels: (p: { pubkey?: string; include_closed?: boolean; only_pending?: boolean } = {}) => rpc<{ channels: Channel[] }>("list_channels", p),
   abandonChannel: (channel_id: string) => rpc<null>("abandon_channel", { channel_id }),
   openChannel: (p: { pubkey: string; funding_amount: Hex; public: boolean; one_way: boolean }) =>

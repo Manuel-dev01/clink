@@ -41,6 +41,10 @@ interface Phone {
   close(): Promise<void>;
 }
 
+/** Makes the page believe it was hidden or shown. The browser itself keeps running it. */
+const seemScript = (v: string) =>
+  `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "${v}" }); document.dispatchEvent(new Event("visibilitychange"))`;
+
 async function webdriver(): Promise<Phone> {
   const base = process.env.WEBDRIVER ?? "http://127.0.0.1:4444";
   const call = async (method: string, path: string, body?: unknown) => {
@@ -62,8 +66,9 @@ async function webdriver(): Promise<Phone> {
   return {
     go: (url) => call("POST", `${p}/url`, { url }),
     js: (e) => call("POST", `${p}/execute/sync`, { script: `return (${e});`, args: [] }),
-    hide: async () => void (KIND === "ios" && sh("xcrun", "simctl", "launch", udid || "booted", "com.apple.Preferences")),
-    show: async () => void (KIND === "ios" && sh("xcrun", "simctl", "launch", udid || "booted", "com.apple.mobilesafari")),
+    // Opening another app ends Safari's remote-control session, so here the page is only told it is hidden.
+    hide: async () => void (KIND === "ios" && (await call("POST", `${p}/execute/sync`, { script: `${seemScript("hidden")}`, args: [] }))),
+    show: async () => void (KIND === "ios" && (await call("POST", `${p}/execute/sync`, { script: `${seemScript("visible")}`, args: [] }))),
     shot: (n) => void (KIND === "ios" ? sh("xcrun", "simctl", "io", udid || "booted", "screenshot", `${OUT}/${LABEL}-${n}.png`) : sh("screencapture", "-x", `${OUT}/${LABEL}-${n}.png`)),
     close: () => call("DELETE", p),
   };
@@ -93,8 +98,7 @@ async function cdp(): Promise<Phone> {
       ws.send(JSON.stringify({ id, method, params }));
     });
   // No real background without a phone: only tell the page it is hidden. (Page.setWebLifecycleState "active" leaves it hidden.)
-  const seem = (v: string) =>
-    send("Runtime.evaluate", { expression: `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "${v}" }); document.dispatchEvent(new Event("visibilitychange"))` });
+  const seem = (v: string) => send("Runtime.evaluate", { expression: seemScript(v) });
   const key = (k: string) => sh("adb", "shell", "input", "keyevent", k);
   return {
     go: async (url) => void (await send("Page.navigate", { url })),
@@ -199,7 +203,7 @@ async function play(phone: Phone, show: string, key: string, questions: { answer
     }
     const paid = await until(async () => (await proof()).payouts.some((p: any) => p.q === q && p.status === "success"), 90_000);
     note(`q${q + 1}${away ? "PaidAfterReturnMs" : "PaidSeenMs"}`, paid);
-    check(paid >= 0, `question ${q + 1}: paid${away ? " after 20 s in the background" : ""}`);
+    check(paid >= 0, `question ${q + 1}: paid${away ? (KIND === "android" ? " after 20 s in the background" : " after 20 s told it is in the background") : ""}`);
     if (q !== 1) snap(`4-q${q + 1}`);
     if (away) check((await until(linked, 60_000)) >= 0, "the app is connected again, no warning left");
     if (q + 1 < questions.length) await api(`/api/host/shows/${show}/next`, key, {});

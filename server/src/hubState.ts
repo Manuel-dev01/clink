@@ -1,6 +1,7 @@
 // A cached view of the hub's peers and channels, refreshed every 2 s with one list_peers and
 // one list_channels call (instead of one call per player).
 import { hub, type Channel } from "./hub.ts";
+import { logEvent } from "./events.ts";
 import { notify, registry } from "./notify.ts";
 
 export const hubState = {
@@ -57,6 +58,21 @@ export async function refreshHubState() {
     hubState.ok = false;
     hubState.error = (e as Error).message;
   }
+}
+
+const lastDrop = new Map<string, number>();
+/**
+ * A player's node can't link to the hub, yet the hub lists it: the hub holds a dead connection from
+ * that player's previous page, and refuses the new one as a duplicate. Drop it so the new one gets in.
+ * At most once per 10 s per player, and only while every page of that player says it has no link.
+ */
+export async function dropDeadLink(pubkey: string) {
+  if (!hubState.peers.has(pubkey) || !registry.isUnlinked(pubkey)) return false;
+  if (Date.now() - (lastDrop.get(pubkey) ?? 0) < 10_000) return false;
+  lastDrop.set(pubkey, Date.now());
+  await hub.disconnectPeer(pubkey);
+  logEvent(null, "dead_link_dropped", { pubkey });
+  return true;
 }
 
 export async function startHubState() {

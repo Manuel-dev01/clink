@@ -68,6 +68,8 @@ export function useWalletNode(enabled: boolean) {
   const [hubLink, setHubLink] = useState<HubLink>("connecting");
   // undefined = not read yet; null = no channel with the hub
   const [channel, setChannel] = useState<ChannelView | null | undefined>(undefined);
+  /** Counts up each time the node keeps failing to link to the hub (see keepHubLink). */
+  const [hubStuck, setHubStuck] = useState(0);
   const walletRef = useRef<Wallet | null>(null);
   const linkRef = useRef<Link | null>(null);
   /** Feed the show server's view of the hub link (`hub_peer` messages) to the redialer. */
@@ -103,7 +105,7 @@ export function useWalletNode(enabled: boolean) {
         const w: Wallet = { node, hubPubkey: c.hubPubkey };
         walletRef.current = w;
         if (import.meta.env.DEV) (window as unknown as { __gbamWallet?: Wallet }).__gbamWallet = w; // for scripts/bots
-        linkRef.current = keepHubLink(w, c.hubAddr, (up) => setHubLink((prev) => (up ? "up" : prev === "connecting" ? "connecting" : "down")));
+        linkRef.current = keepHubLink(w, c.hubAddr, (up) => setHubLink((prev) => (up ? "up" : prev === "connecting" ? "connecting" : "down")), () => setHubStuck((n) => n + 1));
         setWallet(w);
         setBoot("up");
       } catch (e) {
@@ -125,5 +127,5 @@ export function useWalletNode(enabled: boolean) {
     return () => clearInterval(id);
   }, [boot, refreshChannel]);
 
-  return { boot, bootError, cfg, wallet, walletRef, hubLink, hubPeer, channel, setChannel, refreshChannel };
+  return { boot, bootError, cfg, wallet, walletRef, hubLink, hubStuck, hubPeer, channel, setChannel, refreshChannel };
 }

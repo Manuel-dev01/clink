@@ -59,22 +59,37 @@ export interface HubLink {
   remote(connected: boolean): void;
 }
 
+/** Not linked for this long although we keep dialling: the hub may be holding our previous page's connection. */
+const STUCK_MS = 5000;
 const REMOTE_GRACE_MS = 5000;
 /** The server repeats "not seen" every ~2 s while it lasts; older than this, it has stopped. */
 const REMOTE_FRESH_MS = 4500;
 
-export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean) => void, everyMs = 5000): HubLink {
+export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean) => void, onStuck?: () => void, everyMs = 5000): HubLink {
+  let lastCheck = 0;
+  let lastDial = 0;
+  let downSince = 0;
   let last: boolean | undefined;
   let busy = false;
   let remoteDownSince: number | null = null;
   let lastRemoteFalse = 0;
   let stopped = false;
+  const isListed = async () => {
+    const r = await w.node.fiber.invokeCommand("list_peers", []);
+    return ((r?.peers ?? []) as { pubkey: string }[]).some((p) => p.pubkey === w.hubPubkey);
+  };
   const tick = async () => {
     if (busy || stopped) return;
+    if (last && remoteDownSince == null && Date.now() - lastCheck < everyMs) return; // linked: look less often
     busy = true;
+    lastCheck = Date.now();
     try {
-      const r = await w.node.fiber.invokeCommand("list_peers", []);
-      const listed = ((r?.peers ?? []) as { pubkey: string }[]).some((p) => p.pubkey === w.hubPubkey);
+      let listed = await isListed();
+      if (listed && !last) {
+        // A connection the hub is about to refuse shows up for a moment: count it only if it lasts.
+        await new Promise((r) => setTimeout(r, 500));
+        listed = await isListed();
+      }
       // Act only while the server is still saying "not seen": never relink on a stale report.
       if (Date.now() - lastRemoteFalse > REMOTE_FRESH_MS) remoteDownSince = null;
       const stale = listed && remoteDownSince != null && Date.now() - remoteDownSince >= REMOTE_GRACE_MS;
@@ -85,14 +100,23 @@ export function keepHubLink(w: Wallet, hubAddr: string, onChange?: (up: boolean)
         await w.node.fiber.invokeCommand("disconnect_peer", [{ pubkey: w.hubPubkey }]).catch(() => {});
         remoteDownSince = Date.now(); // give the redial a full grace period before judging again
       }
-      if (!listed || stale) await w.node.fiber.invokeCommand("connect_peer", [{ address: hubAddr }]).catch(() => {});
+      if (listed) downSince = 0;
+      else downSince ||= Date.now();
+      if ((!listed || stale) && Date.now() - lastDial >= everyMs - 500) {
+        if (downSince && Date.now() - downSince >= STUCK_MS) {
+          onStuck?.();
+          await new Promise((r) => setTimeout(r, 1000)); // time for the hub to let go of the old connection
+        }
+        lastDial = Date.now();
+        await w.node.fiber.invokeCommand("connect_peer", [{ address: hubAddr }]).catch(() => {});
+      }
     } catch {
       /* node busy; try next tick */
     } finally {
       busy = false;
     }
   };
-  const id = setInterval(tick, everyMs);
+  const id = setInterval(tick, 1000);
   tick();
   return {
     stop() {

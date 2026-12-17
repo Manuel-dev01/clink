@@ -74,7 +74,12 @@ export function PlayerApp({ showId }: { showId: string }) {
     // Tell the server when this page is hidden: it holds prizes until the page is back, because a
     // payment the node can't answer within 30 s makes the hub force-close the channel.
     const sendVis = () => l.send({ t: "visibility", visible: document.visibilityState !== "hidden" });
-    const offStatus = l.onStatus((up) => up && sendVis());
+    // And whether our own node is linked to the hub: prizes wait for that too.
+    const offStatus = l.onStatus((up) => {
+      if (!up) return;
+      sendVis();
+      l.send({ t: "hub_link", up: hubUp.current });
+    });
     document.addEventListener("visibilitychange", sendVis);
     return () => {
       offStatus();
@@ -83,6 +88,15 @@ export function PlayerApp({ showId }: { showId: string }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallet]);
+
+  const hubUp = useRef(false);
+  useEffect(() => {
+    hubUp.current = w.hubLink === "up";
+    live.current?.send({ t: "hub_link", up: hubUp.current });
+  }, [w.hubLink]);
+  useEffect(() => {
+    if (w.hubStuck) live.current?.send({ t: "hub_link", up: false, stuck: true });
+  }, [w.hubStuck]);
 
   // Keep the screen awake during the show; a backgrounded tab pauses the node.
   useEffect(() => {
