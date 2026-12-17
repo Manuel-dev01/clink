@@ -117,7 +117,7 @@ export function WalletApp() {
           )}
         </div>
         {w.boot === "up" && <CashOut wallet={w.wallet} channel={ch} setChannel={w.setChannel} hubLink={w.hubLink} />}
-        <p className="p-fine">Testnet CKB, no cash value. Your wallet lives in this browser: clearing this site's data deletes it, so cash out first.</p>
+        <p className="p-fine">Testnet CKB, no cash value. Your wallet, and the address you cash out to, live in this browser only: clearing this site's data deletes both.</p>
         {back}
       </section>
     </Shell>

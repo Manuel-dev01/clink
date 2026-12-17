@@ -4,7 +4,6 @@ import { ArrowIcon, LockIcon, Shape, Wordmark } from "../lib/brand";
 import { clink, unlockFx } from "../lib/fx";
 
 const REPO = "https://github.com/Manuel-dev01/clink";
-const PROOF_DOC = `${REPO}/blob/main/docs/ARCHITECTURE.md#9-trust-model-testnet`;
 /** A finished test show (played by labelled bots): answer key check, every payout, on-chain links. */
 const SAMPLE_PROOF = "/proof/979a6c9e";
 
@@ -213,8 +212,8 @@ export function LandingApp() {
                 <div className="lp-card-num" aria-hidden>1</div>
                 <h3>Scan. Pick a name.</h3>
                 <p>
-                  Point a camera at the big screen. A wallet starts in your browser and a welcome grant lands, yours to keep. About a minute, first time
-                  only.
+                  Point a camera at the big screen. A wallet starts in your browser and a welcome grant lands, yours to keep. One to three minutes, first
+                  time only.
                 </p>
               </div>
             </article>
@@ -335,7 +334,7 @@ export function LandingApp() {
                 <span aria-hidden>ii.</span>Questions that pay no prizes are refunded to you.
               </li>
               <li>
-                <span aria-hidden>iii.</span>Every payout is on the show's public proof page, with the receipt for an invoice the player's own device created.
+                <span aria-hidden>iii.</span>Every payout is on the show's public proof page, almost always with the receipt for an invoice the player's own device created.
               </li>
             </ol>
           </div>
@@ -346,7 +345,7 @@ export function LandingApp() {
               <p className="lp-paper-lede">
                 The answer key's fingerprint is published before the first question and the key is revealed after the last. Anyone can check they match.
               </p>
-              <a className="lp-ink-link" href={PROOF_DOC}>
+              <a className="lp-ink-link" href={`${SAMPLE_PROOF}#how`}>
                 How the proof works <span aria-hidden>→</span>
               </a>
             </div>
@@ -363,12 +362,12 @@ export function LandingApp() {
                 </p>
               </details>
               <details>
-                <summary>Why does setup take a minute?</summary>
-                <p>The first time, a one-way prize channel to your wallet is opened on the blockchain. After that, each prize takes about a second.</p>
+                <summary>Why does setup take a few minutes?</summary>
+                <p>The first time, a one-way prize channel to your wallet is opened on the blockchain: one to three minutes. After that, each prize takes about a second.</p>
               </details>
               <details>
                 <summary>Which phones work?</summary>
-                <p>Chrome or Edge, on Android or on a laptop or desktop. iPhone Safari is new: it has passed our tests in Apple's iPhone simulator, not yet on a real iPhone.</p>
+                <p>Chrome or Edge on a laptop or desktop, and Chrome on Android. Phones have passed our tests in Android's emulator and Apple's iPhone simulator; real phones are next.</p>
               </details>
             </div>
           </div>
@@ -396,6 +395,12 @@ export function LandingApp() {
 
 function Ctas({ onJoin }: { onJoin: () => void }) {
   const [solo, setSolo] = useState<"" | "opening" | string>("");
+  // Back from the solo round (page restored from the back/forward cache): not "Opening…" any more.
+  useEffect(() => {
+    const f = (e: PageTransitionEvent) => e.persisted && setSolo("");
+    addEventListener("pageshow", f);
+    return () => removeEventListener("pageshow", f);
+  }, []);
   const trySolo = async () => {
     unlockFx();
     setSolo("opening");
@@ -503,7 +508,7 @@ function JoinDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | nu
             Cancel
           </button>
         </div>
-        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop. iPhone Safari is new and less tested.</p>
+        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop. iPhone Safari has passed only in Apple's simulator so far.</p>
       </form>
     </dialog>
   );

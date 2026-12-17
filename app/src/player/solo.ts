@@ -2,7 +2,7 @@
 // room API and keeps its host key in this browser (host/rooms.ts). The player page then runs that
 // room by itself with the same host calls a host's laptop would make: start, reveal, next.
 // Payouts, onboarding and escrow are the ordinary ones.
-import { postJson, type StateMsg } from "../lib/api";
+import { getJson, postJson, type StateMsg } from "../lib/api";
 import { myRooms, saveRoom } from "../host/rooms";
 import warmup from "../../../content/warmup.json";
 
@@ -11,6 +11,12 @@ const SOLO_QUESTIONS = 3;
 
 /** Opens a solo room and returns its show id. Throws with the server's words (rooms full, limits). */
 export async function openSoloRoom(): Promise<string> {
+  // A solo room this browser opened that hasn't started yet: go back to it rather than open
+  // another (a visitor may hold only 2 open rooms, and can't end one from here).
+  for (const room of myRooms().filter((x) => x.title === SOLO_TITLE)) {
+    const s = await getJson<StateMsg>(`/api/shows/${room.id}`).catch(() => null);
+    if (s?.show.status === "lobby") return room.id;
+  }
   const r = await postJson<{ show: { id: string }; hostKey: string }>("/api/rooms", {
     title: SOLO_TITLE,
     questions: warmup.questions.slice(0, SOLO_QUESTIONS),
@@ -24,7 +30,8 @@ export async function openSoloRoom(): Promise<string> {
 
 /** The host key, if this browser opened this show as a solo room. */
 export function soloKey(showId: string, show: StateMsg["show"] | undefined): string | null {
-  if (!show || show.maxPlayers !== 1) return null;
+  // The solo title too: a host's own 1-seat room opened in this browser is not a solo demo.
+  if (!show || show.maxPlayers !== 1 || show.title !== SOLO_TITLE) return null;
   return myRooms().find((r) => r.id === showId)?.key ?? null;
 }
 
@@ -45,7 +52,7 @@ export function soloStep(show: StateMsg["show"], v: SoloView, revealedFor: numbe
   if (show.phase === "locked") return "reveal";
   if (show.phase === "reveal" && revealedFor === show.currentQ) {
     const waited = t - revealedAt;
-    const settled = v.wonCurrent === false || v.payout === "success" || v.payout === "abandoned" || v.payout === "failed";
+    const settled = v.wonCurrent === false || v.payout === "success" || v.payout === "abandoned" || v.payout === "unknown";
     // Give the prize moment time to land; never hang the show on one slow payment (it keeps going).
     return (settled && waited > 4000) || waited > 30_000 ? "next" : null;
   }

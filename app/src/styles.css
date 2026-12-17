@@ -52,3 +52,8 @@ label { display: block; margin: 0.8em 0; color: var(--mute); font-size: 0.9rem; 
 .escrow-st.cancelled, .escrow-st.expired { color: var(--mute); }
 .page-loading { min-height: 100vh; background: var(--ink); display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--mute); font-size: 14px; }
 .page-loading .c-wordmark { font-size: 32px; animation: cPulse 1.4s infinite; }
+
+/* Mobile address bars: 100dvh where supported (100vh above is the fallback). */
+body, .page-loading { min-height: 100dvh; }
+/* iPhone Safari zooms into any field under 16px. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }

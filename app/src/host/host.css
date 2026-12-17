@@ -211,3 +211,7 @@
 .hc-invite { display: flex; flex-direction: column; gap: 10px; }
 .hc-url { padding: 12px 14px; border-radius: 14px; background: var(--ink-2); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 700px) { .qe-as { grid-template-columns: minmax(0, 1fr); } }
+
+.hc { min-height: 100dvh; }
+@media (pointer: coarse) { .hc-bar .hc-select, .hc-code { font-size: 16px; } }
+.hc-bar > a[href="/"] { padding-block: 10px; margin-block: -10px; }

@@ -11,9 +11,19 @@ export interface AppConfig {
   hubAcceptFunding?: number | null;
 }
 
+/** The reply as JSON. While the server restarts, nginx answers with its own HTML error page: say so plainly. */
+async function readJson(r: Response): Promise<any> {
+  const text = await r.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(r.ok ? "Unexpected reply from the server. Try again in a moment." : `The server isn't answering (${r.status}). Try again in a moment.`);
+  }
+}
+
 export async function getJson<T>(path: string, token?: string): Promise<T> {
   const r = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  const body = await r.json();
+  const body = await readJson(r);
   if (!r.ok) throw new Error(body.error ?? r.statusText);
   return body as T;
 }
@@ -24,7 +34,7 @@ export async function postJson<T>(path: string, body: unknown, token?: string): 
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body ?? {}),
   });
-  const res = await r.json();
+  const res = await readJson(r);
   if (!r.ok) throw new Error(res.error ?? r.statusText);
   return res as T;
 }

@@ -109,7 +109,7 @@ export function ProofApp({ showId }: { showId: string }) {
       <div className="pf proof">
         <PaperNav where="Proof page" />
         <p className="pf-pad pf-state bad" role="alert">
-          Could not load this proof: {err}
+          {/no such show/.test(err) ? "There's no show with this code. Check the link." : `Could not load this proof: ${err}`} <a href="/">Go to the home page</a>
         </p>
       </div>
     );
@@ -138,7 +138,8 @@ export function ProofApp({ showId }: { showId: string }) {
   const firstHeld = heldTimes.length ? Math.min(...heldTimes) : null;
 
   const keyState: CheckState = !keyRevealed || !verify ? "wait" : verify.ok ? "ok" : "bad";
-  const payState: CheckState = !p.payouts.length ? "wait" : ok.length === p.payouts.length ? "ok" : failed.length ? "bad" : "wait";
+  const over = p.show.status === "ended" || p.show.status === "settled";
+  const payState: CheckState = !p.payouts.length ? (over ? "ok" : "wait") : ok.length === p.payouts.length ? "ok" : failed.length ? "bad" : "wait";
 
   return (
     <div className="pf proof">
@@ -183,9 +184,13 @@ export function ProofApp({ showId }: { showId: string }) {
           </Check>
           <Check state={payState}>
             {!p.payouts.length
-              ? "No payouts yet"
+              ? over
+                ? "No payouts: nobody won a prize"
+                : "No payouts yet"
               : ok.length === p.payouts.length
-                ? `All ${p.payouts.length.toLocaleString()} payouts succeeded`
+                ? p.payouts.length === 1
+                  ? "The 1 payout succeeded"
+                  : `All ${p.payouts.length.toLocaleString()} payouts succeeded`
                 : `${ok.length.toLocaleString()} of ${p.payouts.length.toLocaleString()} payouts succeeded`}
           </Check>
           {preChecked.length > 0 && (
@@ -196,8 +201,8 @@ export function ProofApp({ showId }: { showId: string }) {
           {esc.length > 0 && (
             <Check state={et.final ? "ok" : "wait"}>
               {et.final
-                ? `Pool closed: ${ckb(et.settled)} CKB settled, ${ckb(et.refunded)} refunded`
-                : `Pool: ${et.heldCount} of ${et.n} tranches held`}
+                ? `Pool closed: ${ckb(et.settled)} CKB to the prizes, ${ckb(et.refunded)} CKB back to the sponsor`
+                : `Pool: ${et.heldCount} of ${et.n} parts held`}
             </Check>
           )}
           {esc.length > 0 && <Check state={bound ? "ok" : "bad"}>{bound ? "Every escrow invoice carries the commitment" : "An escrow invoice lacks the commitment"}</Check>}
@@ -284,7 +289,7 @@ export function ProofApp({ showId }: { showId: string }) {
         </div>
         <div className="pf-stats">
           {esc.length > 0 && (
-            <Stat k="Locked in escrow" v={ckb(et.total)} n={`CKB · ${et.n} tranches of ${ckb(esc[0].amount)}`} />
+            <Stat k="Locked in escrow" v={ckb(et.total)} n={`CKB · ${et.n} parts of ${ckb(esc[0].amount)}`} />
           )}
           <Stat k="Paid to players" v={ckb(paid)} gold n={`CKB · ${ok.length.toLocaleString()} payouts · ${winners.toLocaleString()} players`} />
           {esc.length > 0 && <Stat k="Settled to the hub" v={ckb(et.settled)} n="CKB, from the sponsor's held payments" />}
@@ -327,7 +332,7 @@ export function ProofApp({ showId }: { showId: string }) {
           </h2>
           <p className="pf-sub">
             Right = players who answered correctly, of those who answered (from the reveal). Paid = prizes delivered for that question. Speed = median time from
-            the reveal to the hub confirming the payment.{esc.length ? " Pool share = that question's escrow tranche and what happened to it." : ""}
+            the reveal to the hub confirming the payment.{esc.length ? " Pool share = that question's escrow part and what happened to it." : ""}
             {!keyRevealed ? " Questions and answers appear when the key is revealed." : ""}
           </p>
           <div className="pf-scroll" role="region" aria-label="Question by question" tabIndex={0}>
@@ -516,10 +521,10 @@ export function ProofApp({ showId }: { showId: string }) {
             <p>
               Before the show, the sponsor pays one hold invoice per question to the hub. A held payment is locked in the sponsor → hub channel: the sponsor
               cannot spend or withdraw it, and it only moves to the hub when the host reveals the preimage, which the show server generated and kept secret
-              until then. At the end the host settles the tranches of questions that paid out and cancels the rest, which returns them to the sponsor. A hold
-              invoice settles for its full amount, so a question with one winner settles its whole tranche. The sponsor trusts the host to cancel unused
-              tranches; the escrow table shows which were settled and why. Each invoice description carries the answer-key commitment H, and a settled
-              tranche's preimage is checked (CKB blake2b) against its payment hash in your browser.
+              until then. At the end the host settles the parts of questions that paid out and cancels the rest, which returns them to the sponsor. A hold
+              invoice settles for its full amount, so a question with one winner settles its whole part. The sponsor trusts the host to cancel unused
+              parts; the escrow table shows which were settled and why. Each invoice description carries the answer-key commitment H, and a settled
+              part's preimage is checked (CKB blake2b) against its payment hash in your browser.
             </p>
           </details>
           <details className="pf-details">
@@ -569,13 +574,13 @@ function Stat({ k, v, n, gold = false }: { k: string; v: string; n?: string; gol
 function EscrowDetail({ tranches, bound, pre }: { tranches: Tranche[]; bound: boolean; pre: Record<number, string | null> }) {
   return (
     <>
-      <h3 className="pf-h3">Every tranche</h3>
+      <h3 className="pf-h3">Every part</h3>
       <p className="pf-sub">
         Status mirrors the hub's invoice: open (not paid), paid and held, settled to the hub, or cancelled (refunded to the sponsor, or never paid). Each invoice
-        description carries the answer-key commitment H{bound ? " (checked: all match the commitment above)" : ""}. The preimage stays secret until the tranche is
+        description carries the answer-key commitment H{bound ? " (checked: all match the commitment above)" : ""}. The preimage stays secret until the part is
         settled; "✓" means it hashes (CKB blake2b) to the payment hash, checked in your browser.
       </p>
-      <div className="pf-scroll" role="region" aria-label="Escrow tranches" tabIndex={0}>
+      <div className="pf-scroll" role="region" aria-label="Escrow parts" tabIndex={0}>
         <table className="pf-table">
           <thead>
             <tr>

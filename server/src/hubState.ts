@@ -31,7 +31,11 @@ export function readyChannel(pubkey: string): Channel | undefined {
   return hubState.channels.get(pubkey)?.find((c) => c.state.state_name === "ChannelReady");
 }
 
+let refreshing = false;
 export async function refreshHubState() {
+  // Every 2 s: a slow hub answer must not let two refreshes overlap and the older one win.
+  if (refreshing) return;
+  refreshing = true;
   try {
     const [peers, chans] = await Promise.all([hub.listPeers(), hub.listChannels()]);
     const before = hubState.ok ? hubState.peers : null;
@@ -57,6 +61,8 @@ export async function refreshHubState() {
     if (hubState.ok) notify.everyone({ t: "hub_ok", ok: false });
     hubState.ok = false;
     hubState.error = (e as Error).message;
+  } finally {
+    refreshing = false;
   }
 }
 

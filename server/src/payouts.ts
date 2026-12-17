@@ -394,13 +394,22 @@ async function recover() {
 
 export async function startPayouts() {
   await recover();
-  setInterval(tick, 250).unref();
+  // A throw in a timer would take the server down mid-show: log it and try again next round.
+  setInterval(() => {
+    try {
+      void Promise.resolve(tick()).catch((e) => console.error("payout tick", e));
+    } catch (e) {
+      console.error("payout tick", e);
+    }
+  }, 250).unref();
   let busy = false;
   setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
       await reconcile();
+    } catch (e) {
+      console.error("reconcile", e);
     } finally {
       busy = false;
     }

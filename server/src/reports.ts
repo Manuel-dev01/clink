@@ -83,6 +83,7 @@ export function hostReport(showId: string): { payouts: ReportPayout[]; players: 
     updatedAt: Math.max(r.created_at, r.done_at ?? 0, r.last_attempt_at ?? 0),
   }));
 
+  const end = (db.prepare("SELECT ended_at FROM shows WHERE id = ?").get(showId) as { ended_at: number | null } | undefined)?.ended_at ?? Infinity;
   const players = (
     db
       .prepare(
@@ -105,7 +106,12 @@ export function hostReport(showId: string): { payouts: ReportPayout[]; players: 
       correct: number;
       won: number;
     }[]
-  ).map((r) => ({
+  ).map((r) => {
+    // Latest values are shared across shows: only this show's (see showStats).
+    if (r.ready_at && r.ready_at > end) r.ready_at = null;
+    if (r.cashed_out_at && r.cashed_out_at > end + 2 * 3600_000) r.cashed_out_at = null;
+    return r;
+  }).map((r) => ({
     pubkey: r.pubkey,
     name: r.name,
     device: deviceOf(r.user_agent),

@@ -283,3 +283,12 @@
 .lp-solo-btn { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .lp-solo-btn:disabled { cursor: progress; opacity: .7; }
 .lp-solo-err { margin: 0; font-size: 14px; color: #ffb4a8; }
+
+/* Tap targets for the inline links and the solo button. */
+.lp-solo-btn { padding-block: 12px; margin-block: -12px; }
+.lp-solo a, .lp-ink-link { padding-block: 12px; }
+/* Landscape phones: the sticky "How it works" cards and the film strip need the height. */
+@media (max-height: 560px) {
+  .lp-card { position: relative; top: auto; height: auto; min-height: 420px; }
+  .lp-frame { width: min(560px, 80vw, calc((100svh - 140px) * 4 / 3)); }
+}

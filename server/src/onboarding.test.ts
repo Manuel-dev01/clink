@@ -126,3 +126,15 @@ test("grants go only to wallets whose node the hub can see", async () => {
   await grantWaveForTest();
   assert.equal(getPlayer(pk)!.stage, "grant_queued", "no grant for a node the hub has never seen");
 });
+
+test("a hello while the channel is closing (cash-out) doesn't onboard again", async () => {
+  reset();
+  db.prepare("UPDATE players SET stage = 'ready', channel_id = '0xclosing' WHERE pubkey = ?").run(PK);
+  const before = stub.listChannels;
+  stub.listChannels = async () => ({ channels: [chan("0xclosing", "ShuttingDown")] });
+  const { onboard } = await import("./onboarding.ts");
+  const p = await onboard(PK);
+  stub.listChannels = before;
+  assert.equal(p.stage, "ready", "still ready until the close is recorded: no second grant, no second channel");
+  assert.equal(getPlayer(PK)!.stage, "ready");
+});

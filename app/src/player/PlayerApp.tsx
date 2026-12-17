@@ -12,7 +12,7 @@ import { ArrowIcon, Avatar, CheckIcon, CrossIcon, LockIcon, RetryIcon, Shape, Wa
 import { payoutFx, unlockFx } from "../lib/fx";
 import { useWalletLock, useWalletNode } from "./useWallet";
 import { fmtCountdown, sayCountdown, untilStart, useTicker } from "../lib/countdown";
-import { makeSoloDriver, soloKey } from "./solo";
+import { makeSoloDriver, SOLO_TITLE, soloKey } from "./solo";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 interface PayoutMsg {
@@ -52,6 +52,9 @@ export function PlayerApp({ showId }: { showId: string }) {
   const [pending, setPending] = useState<number | null>(null);
   const [payouts, setPayouts] = useState<Record<number, PayoutMsg>>({});
   const [notice, setNotice] = useState("");
+  // The server refused our hello (e.g. too many new wallets from this network): shown on the setup
+  // screen with a Try again, not only as a toast, or the page would just say "Connecting…".
+  const [helloErr, setHelloErr] = useState("");
   const [connected, setConnected] = useState(true);
   const [flash, setFlash] = useState<PayoutMsg | null>(null);
   const [me, setMe] = useState<Person | null>(null); // our name and coin key, as the server has them
@@ -142,6 +145,7 @@ export function PlayerApp({ showId }: { showId: string }) {
   const onMessage = useCallback((m: Msg) => {
     switch (m.t) {
       case "state":
+        setHelloErr("");
         setState((prev) => withRoster(m as StateMsg, prev));
         lsSet("gbam-last-show", showId); // for the wallet page's "back to the show" link
         break;
@@ -184,9 +188,10 @@ export function PlayerApp({ showId }: { showId: string }) {
       case "payout": {
         const po = m as unknown as PayoutMsg;
         if (po.showId && po.showId !== showId) break; // a late result from another show
-        // The show's own feed (for the big screen and host) also reaches players: other players'
-        // payouts carry their pubkey. Only ours count here.
-        if (po.pubkey && po.pubkey !== walletRef.current?.node.pubkey) break;
+        // The show's own feed (for the big screen and host) also reaches players, with a pubkey on
+        // each payout, ours included. Ours also comes directly, without one: count only that copy,
+        // or every prize would clink twice.
+        if (po.pubkey) break;
         setPayouts((p) => ({ ...p, [po.q]: po }));
         // Replays (sent again on every hello) update the screen but don't celebrate twice.
         if (po.status === "success" && !po.replay) {
@@ -227,8 +232,17 @@ export function PlayerApp({ showId }: { showId: string }) {
           });
           break;
         }
-        setPending(null);
+        // A resent tap the server already took: it counts, keep it on screen.
+        if (m.ref === "answer" && /already answered/.test(m.error) && tap.current) {
+          const t = tap.current;
+          setAnswers((a) => ({ ...a, [t.q]: t.choice }));
+          tap.current = null;
+          setPending(null);
+          break;
+        }
+        if (m.ref === "answer" || m.ref === "hello") setPending(null);
         if (m.ref === "answer") tap.current = null;
+        if (m.ref === "hello" && !FATAL_HELLO.test(m.error)) setHelloErr(m.error);
         if (m.ref === "hello" && FATAL_HELLO.test(m.error)) {
           lsSet(joinedKey(showId), null);
           live.current?.close();
@@ -307,6 +321,7 @@ export function PlayerApp({ showId }: { showId: string }) {
       .then((s) => {
         setPreview(s);
         if (s.show.status === "ended" || s.show.status === "settled") setPreFatal("show has ended");
+        else if (s.show.players >= s.show.maxPlayers) setPreFatal("this show is full");
       })
       .catch((e) => {
         if (/no such show|not found/i.test((e as Error).message)) setPreFatal("there's no show with this code");
@@ -344,9 +359,9 @@ export function PlayerApp({ showId }: { showId: string }) {
                 <span className="p-live-dot" aria-hidden /> Live now
               </span>
             ) : (
-              <div className="p-hero-kicker">You're invited to</div>
+              <div className="p-hero-kicker">{ps?.title === SOLO_TITLE ? "Your solo round" : "You're invited to"}</div>
             )}
-            <h1 className="serif p-hero-title">{ps?.title ?? "A Clink! show"}</h1>
+            <h1 className="serif p-hero-title">{ps?.title === SOLO_TITLE ? "Warm-up" : (ps?.title ?? "A Clink! show")}</h1>
             {ps && (
               <div className="p-chips">
                 {ps.phase === "lobby" && <PoolBadge escrow={ps.escrow} />}
@@ -396,7 +411,7 @@ export function PlayerApp({ showId }: { showId: string }) {
           }
         >
           <p className="p-error-detail">{w.bootError}</p>
-          <p className="p-body">Clink! needs a recent Chrome, Edge or Firefox. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
+          <p className="p-body">Clink! needs a recent Chrome or Edge. Private or in-app browsers may block it. Try opening the link in your main browser.</p>
         </Notice>
       </Shell>
     );
@@ -418,11 +433,11 @@ export function PlayerApp({ showId }: { showId: string }) {
       {w.boot === "up" && live_ && <HubLine hubLink={w.hubLink} hubOk={show?.hubOk} />}
 
       {(!show || show.phase === "lobby") && (
-        <Lobby solo={!!solo} show={show} me={meName} myKey={me?.k} roster={state?.roster} clock={clock} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
+        <Lobby solo={!!solo} helloErr={helloErr} show={show} me={meName} myKey={me?.k} roster={state?.roster} clock={clock} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
       )}
 
       {show && q && (show.phase === "question" || show.phase === "locked" || show.phase === "reveal") && (
-        <section className={`p-q phase-${show.phase}`} aria-live="polite" data-bot="question" data-q={`${q.q + 1}/${show.total}`} data-revealed={reveal?.q === q.q ? "" : undefined}>
+        <section className={`p-q phase-${show.phase}`} data-bot="question" data-q={`${q.q + 1}/${show.total}`} data-revealed={reveal?.q === q.q ? "" : undefined}>
           <div className="p-qhead">
             <span className="p-qnum">
               Q{q.q + 1} of {show.total}
@@ -440,7 +455,9 @@ export function PlayerApp({ showId }: { showId: string }) {
               </span>
             </div>
           )}
-          <h1 className={`serif p-qtext${answers[q.q] != null && !reveal ? " dim" : ""}`}>{q.text}</h1>
+          <h1 className={`serif p-qtext${q.text.length > 90 ? " long" : ""}${answers[q.q] != null && !reveal ? " dim" : ""}`} aria-live="polite">
+            {q.text}
+          </h1>
 
           {reveal?.q === q.q ? (
             <>
@@ -550,6 +567,7 @@ export function PlayerApp({ showId }: { showId: string }) {
             setChannel={w.setChannel}
             hubLink={w.hubLink}
             offerKeep
+            owed={owed.length}
             onStarted={(channelId) => live.current?.send({ t: "cashout_started", channelId })}
           />
           {wallet && <p className="p-fine mono">Your address: {short(wallet.node.address, 10)}</p>}
@@ -592,7 +610,7 @@ function Fatal({ error, showId, maxPlayers, title }: { error: string; showId: st
     return (
       <Shell>
         <Notice title={maxPlayers ? `Full house. All ${maxPlayers} seats are taken.` : "Full house. Every seat is taken."} actions={wallet}>
-          <p className="p-body">The prize pool covers a fixed number of players, so we can't squeeze you in. You can still follow along on the big screen.</p>
+          <p className="p-body">The host set a player limit and it's reached. You can still follow along on the big screen.</p>
         </Notice>
       </Shell>
     );
@@ -638,6 +656,7 @@ function CoinPile({ people, anon = 0, size = 40, overlap = false, me, myKey }: {
 
 function Lobby(p: {
   solo?: boolean;
+  helloErr?: string;
   show: StateMsg["show"] | undefined;
   me: string;
   myKey?: string;
@@ -660,7 +679,7 @@ function Lobby(p: {
           <Avatar name={p.me} size={64} />
           <div>
             <h1 className="serif p-h2">Getting you ready, {p.me}</h1>
-            <p className="p-sub">First time only. About a minute.</p>
+            <p className="p-sub">First time only: one to three minutes.</p>
           </div>
         </div>
         {show && (
@@ -674,8 +693,16 @@ function Lobby(p: {
         )}
         <Stepper boot={p.boot} stage={p.stage} cfg={p.cfg} onRetry={p.onRetry} />
         <button className="c-link p-why" onClick={() => setWhy(true)}>
-          Why does this take a minute?
+          Why does this take a few minutes?
         </button>
+        {!show && p.helloErr && (
+          <div className="p-status warn" role="alert">
+            <span>{p.helloErr}</span>
+            <button className="c-link" onClick={p.onRetry}>
+              Try again
+            </button>
+          </div>
+        )}
         <div className="p-actions">
           <p className="p-body soft">
             {!show
@@ -705,7 +732,7 @@ function Lobby(p: {
         </div>
       ) : (
         <div className="p-lobby-big">
-          <div className="p-sub">{show?.startsAt != null ? "Starting any moment" : "Waiting for the host to start"}</div>
+          <div className="p-sub">{p.solo ? "Your round starts in a moment" : show?.startsAt != null ? "Starting any moment" : "Waiting for the host to start"}</div>
           <h1 className="serif p-lobby-name">{show?.title}</h1>
         </div>
       )}
@@ -762,10 +789,10 @@ function WhySheet({ onClose }: { onClose: () => void }) {
       <div className="p-sheet" role="dialog" aria-modal="true" aria-labelledby="why-t" onClick={(e) => e.stopPropagation()}>
         <span className="p-grab" aria-hidden />
         <h2 id="why-t" className="serif">
-          Why does this take a minute?
+          Why does this take a few minutes?
         </h2>
         <ol className="p-why-list">
-          <li>Your wallet is a real Fiber node running in this tab. The first time, the show sends it a small grant and opens a private prize channel to it. Both are written to the blockchain, which takes about a minute.</li>
+          <li>Your wallet is a real Fiber node running in this tab. The first time, the show sends it a small grant and opens a private prize channel to it. Both are written to the blockchain, which takes one to three minutes, longer when many join at once.</li>
           <li>After that, every prize travels inside the channel: no block to wait for, so it arrives in about a second.</li>
           <li>Next show, you're ready in seconds.</li>
         </ol>
@@ -841,7 +868,7 @@ function PreRevealLine(p: { known: boolean; mine: number | undefined; pending: n
   else if (p.mine != null) t = "Locked in. Wait for the reveal…";
   else t = p.phase === "question" ? "Tap your answer. One tap locks it." : "Time's up";
   return (
-    <p className="p-result" data-bot="result" data-result={t}>
+    <p className="p-result" role="status" data-bot="result" data-result={t}>
       {t}
     </p>
   );
@@ -894,7 +921,7 @@ function Reveal(p: {
   if (!p.known) return <p className="p-result">…</p>;
   if (mine == null)
     return (
-      <div className="p-out" data-bot="result" data-result="No answer this time.">
+      <div className="p-out" role="status" data-bot="result" data-result="No answer this time.">
         <p className="p-body">
           No answer this time. It's <b className="gold">{right}</b>.
         </p>
@@ -904,7 +931,7 @@ function Reveal(p: {
     );
   if (mine !== reveal.answer)
     return (
-      <div className="p-out" data-bot="result" data-result="Not this one.">
+      <div className="p-out" role="status" data-bot="result" data-result="Not this one.">
         <div className="p-wrong">
           <span className="p-x" aria-hidden>
             <CrossIcon size={22} colour="var(--mute)" />
@@ -922,7 +949,7 @@ function Reveal(p: {
   // Right answer. Only a confirmed payment gets the coin, the ring and the sound.
   if (po?.status === "success")
     return (
-      <div className="p-out" data-bot="result" data-result={`+${ckb(po.amount)} CKB · Clink!${po.latencyMs != null ? ` (${ms(po.latencyMs)})` : ""}`}>
+      <div className="p-out" role="status" data-bot="result" data-result={`+${ckb(po.amount)} CKB · Clink!${po.latencyMs != null ? ` (${ms(po.latencyMs)})` : ""}`}>
         <Moment key={p.celebrate ?? "still"} amount={po.amount} latencyMs={po.latencyMs} animate={p.celebrate != null} />
         <div className="c-card p-with">
           <CoinPile people={withYou} anon={withYou.length ? 0 : Math.min(others, 3)} size={30} overlap me={p.me.name} myKey={p.me.k} />
@@ -969,7 +996,7 @@ function Reveal(p: {
   else line = po.attempts > 1 ? `Sending… (try ${po.attempts})` : "Sending…";
 
   return (
-    <div className="p-out" data-bot="result" data-result={`Right! ${line}`}>
+    <div className="p-out" role="status" data-bot="result" data-result={`Right! ${line}`}>
       <div className="p-right">✓ Right answer: {right}</div>
       <div className={`p-pend ${kind}`}>
         <span className="p-pend-icon" aria-hidden>

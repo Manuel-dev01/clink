@@ -283,6 +283,8 @@ function Create({ token, onCreated }: { token?: string; onCreated: (id: string, 
   function loadSample(name: string) {
     const s = SAMPLES[name];
     if (!s) return;
+    const typed = qs.filter((q) => q.text.trim()).length;
+    if (typed && !confirm(`Replace your ${typed} question${typed > 1 ? "s" : ""} with the sample?`)) return;
     setTitle(s.title);
     setPrize(Math.min(s.prizeCkb, limits.maxPrizeCkb));
     setSecs(s.questionSecs);
@@ -453,6 +455,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const live = useRef<Live | null>(null);
+  const [gone, setGone] = useState("");
   const clock = useServerClock(st?.serverTime);
   const [, tick] = useState(0);
   const counting = st?.show.phase === "question" && !!st.show.deadline;
@@ -462,6 +465,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
     live.current = l;
     l.on((m: Msg) => {
       if (m.t === "state") setSt(m as StateMsg);
+      if (m.t === "error" && m.ref === "watch") setGone(String(m.error));
       if (m.t === "payout" && (m.status === "success" || m.status === "abandoned" || m.status === "unknown"))
         setFeed((f) => [{ q: m.q, pubkey: m.pubkey, status: m.status, latencyMs: m.latencyMs ?? null, reason: m.reason ?? null }, ...f].slice(0, 40));
     });
@@ -495,6 +499,15 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
     }
   }
 
+  if (!st && gone)
+    return (
+      <div className="hc-loading" role="alert">
+        <p>This show can't be opened ({gone}). It may have been removed.</p>
+        <a className="c-btn" href="/host">
+          Create a new show
+        </a>
+      </div>
+    );
   if (!st)
     return (
       <p className="hc-loading" role="status">
@@ -612,7 +625,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
               <div className="hc-invite">
                 <div className="hc-k">Invite players</div>
                 <div className="hc-url" data-host="join-url">{joinUrl}</div>
-                <p className="hc-small hc-mute">Ask them to open it a few minutes before you start: the first time, setting up a player's wallet takes about a minute or two.</p>
+                <p className="hc-small hc-mute">Ask them to open it a few minutes before you start: the first time, setting up a player's wallet takes one to three minutes.</p>
                 <div className="hc-actions">
                   <CopyButton text={joinUrl} label="Copy player link" />
                 </div>
@@ -670,7 +683,8 @@ function ReadyCheck({ s, now }: { s: ShowState; now: number }) {
         {e?.tranches > 0 ? (
           <Check ok={e.locked} warn title={e.locked ? `Prize pool locked · ${ckb(held)} CKB` : held > 0 ? `Prize pool locking · ${ckb(held)} / ${ckb(e.total)} CKB` : "Prize pool not funded yet"}>
             Prize pool: {ckb(e.total)} CKB in {e.tranches} parts, one per question · locked {ckb(e.held)} ({e.heldCount}/{e.tranches}) · paid out {ckb(e.settled)} · returned {ckb(e.refunded)}. When the show
-            ends, the parts for questions that paid someone go to the prizes and the rest go back to the sponsor.
+            ends, the parts for questions that paid someone go to the prizes and the rest go back to the sponsor. Each part covers up to{" "}
+            {Math.floor(e.total / e.tranches / s.prize)} winners; prizes beyond that are paid from the show's own payment server.
           </Check>
         ) : (
           <Check ok={false} warn title="No prize pool locked">

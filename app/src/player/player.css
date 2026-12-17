@@ -268,3 +268,15 @@ a.p-step-s { color: var(--gold-soft); }
 @media (min-width: 520px) {
   .player { border-left: 1px solid var(--ink-1); border-right: 1px solid var(--ink-1); }
 }
+
+/* Phones (audit, Dec 17): long strings wrap, the sheet scrolls, long questions fit, bigger tap targets. */
+.player { overflow-wrap: anywhere; }
+.p-step-t, .p-ledger > div > span { min-width: 0; }
+.p-sheet { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.p-qtext { font-size: clamp(22px, 7vw, 32px); }
+.p-qtext.long { font-size: clamp(20px, 5.6vw, 26px); }
+.p-addr { flex-wrap: wrap; }
+.p-addr .c-btn.sm { min-height: 44px; }
+.p-fine-link, .p-links a { padding-block: 12px; }
+.p-why { padding-block: 12px; margin-block: -12px; }
+.p-wallet > .p-fine-link { padding-block: 12px; }

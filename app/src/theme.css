@@ -129,3 +129,7 @@
 .c-link:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
 
 .c-eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+
+/* Text links are tapped on phones: a taller hit area without moving the text. */
+.c-link { padding-block: 10px; margin-block: -10px; }
+a.c-wordmark { padding-block: 10px; margin-block: -10px; }

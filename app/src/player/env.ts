@@ -31,16 +31,16 @@ export function envProblem(): EnvProblem | null {
     if (isInAppBrowser())
       return {
         title: "Open this link in your browser",
-        detail: "In-app browsers can't run the Clink! wallet. Use the menu (⋮ or ⋯) and choose \"Open in browser\" (Chrome, Edge or Firefox).",
+        detail: "In-app browsers can't run the Clink! wallet. Use the menu (⋮ or ⋯) and choose \"Open in browser\" (Chrome or Edge).",
       };
     return {
       title: "This browser can't run the Clink! wallet",
       detail:
-        "The page isn't cross-origin isolated (no SharedArrayBuffer), which the in-browser Fiber node needs. Open the link in a recent Chrome, Edge or Firefox on Android or a computer.",
+        "The page isn't cross-origin isolated (no SharedArrayBuffer), which the in-browser Fiber node needs. Open the link in a recent Chrome or Edge on Android or a computer.",
     };
   }
   if (typeof WebAssembly === "undefined" || typeof Worker === "undefined")
-    return { title: "This browser can't run the Clink! wallet", detail: "It needs WebAssembly and Web Workers. Use a recent Chrome, Edge or Firefox." };
+    return { title: "This browser can't run the Clink! wallet", detail: "It needs WebAssembly and Web Workers. Use a recent Chrome or Edge." };
   if (typeof indexedDB === "undefined")
     return { title: "Storage is blocked", detail: "The wallet is kept in this browser's storage (IndexedDB), which is off here. Private windows often block it: use a normal window." };
   return null;

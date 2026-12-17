@@ -378,7 +378,7 @@ async function loop() {
 
 /** Run the loop now (after a show is created or ended) instead of waiting for the next tick. */
 export function kick() {
-  void loop();
+  loop().catch((e) => console.error("escrow loop", e));
 }
 
 export function startEscrow() {

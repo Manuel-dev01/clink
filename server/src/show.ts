@@ -15,6 +15,7 @@ import { hubState } from "./hubState.ts";
 import { escrowSummary, kick as kickEscrow } from "./escrow.ts";
 import { pushLeaderboard } from "./leaderboard.ts";
 import { person, roster } from "./roster.ts";
+import { deviceOf } from "./stats.ts";
 
 export interface ShowRow {
   id: string;
@@ -65,16 +66,31 @@ export function parseStartsAt(v: unknown, t = now()): number | null {
 }
 
 export function createShow(input: { title: string; questions: unknown; prizeCkb?: number; questionSecs?: number; maxPlayers?: number; startsAt?: unknown }) {
-  const questions = validateQuestions(input.questions);
+  // Rooms are checked in rooms.ts first; the operator route comes straight here, so check the basics.
+  if (typeof input.title !== "string" || !input.title.trim()) throw new ShowError("give the show a title");
+  const num = (v: unknown, def: number, lo: number, hi: number, what: string) => {
+    const n = v === undefined || v === null ? def : Number(v);
+    if (!Number.isFinite(n) || n < lo || n > hi) throw new ShowError(`${what} must be between ${lo} and ${hi}`);
+    return n;
+  };
+  const prizeCkb = num(input.prizeCkb, 10, 1, 10_000, "prize");
+  const questionSecs = Math.round(num(input.questionSecs, 12, 5, 120, "seconds per question"));
+  const maxPlayers = Math.round(num(input.maxPlayers, 50, 1, 1000, "player cap"));
+  let questions: Question[];
+  try {
+    questions = validateQuestions(input.questions);
+  } catch (e) {
+    throw new ShowError((e as Error).message);
+  }
   const startsAt = parseStartsAt(input.startsAt);
   const id = randomBytes(4).toString("hex");
   const salt = newSalt();
   const c = commitment(questions, salt);
-  const prize = Math.round((input.prizeCkb ?? 10) * SHANNONS_PER_CKB);
+  const prize = Math.round(prizeCkb * SHANNONS_PER_CKB);
   db.prepare(
     `INSERT INTO shows (id, title, status, phase, questions_json, salt, commitment, prize_shannons, question_secs, max_players, created_at, starts_at)
      VALUES (?, ?, 'lobby', 'lobby', ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, input.title.slice(0, 120), JSON.stringify(questions), salt, c, prize, input.questionSecs ?? 12, input.maxPlayers ?? 50, now(), startsAt);
+  ).run(id, input.title.trim().slice(0, 120), JSON.stringify(questions), salt, c, prize, questionSecs, maxPlayers, now(), startsAt);
   logEvent(id, "commitment_published", { commitment: c, questions: questions.length, prizeShannons: prize, scheme: "sha256(canonical_json(questions) || salt)" });
   return getShow(id)!;
 }
@@ -169,7 +185,8 @@ export function join(showId: string, pubkey: string, device: string | undefined)
     const n = (db.prepare("SELECT COUNT(*) n FROM show_players WHERE show_id = ?").get(showId) as { n: number }).n;
     if (n >= s.max_players) throw new ShowError("this show is full");
     db.prepare("INSERT INTO show_players (show_id, pubkey, joined_at, device) VALUES (?, ?, ?, ?)").run(showId, pubkey, now(), device ?? null);
-    logEvent(showId, "player_joined", { pubkey, device, lateJoin: s.status === "running" });
+    // The proof log is public: the kind of device only, never the full user agent.
+    logEvent(showId, "player_joined", { pubkey, device: deviceOf(device ?? null), lateJoin: s.status === "running" });
     broadcast(s);
   }
   return s;
@@ -259,7 +276,20 @@ function lock(showId: string, q: number) {
   broadcast(getShow(showId)!);
 }
 
+// Two reveal calls at once (double click, two host tabs) would both pass the phase check below,
+// which runs before an await: let only one through.
+const revealing = new Set<string>();
 export async function reveal(showId: string) {
+  if (revealing.has(showId)) throw new ShowError("already revealing");
+  revealing.add(showId);
+  try {
+    return await revealOnce(showId);
+  } finally {
+    revealing.delete(showId);
+  }
+}
+
+async function revealOnce(showId: string) {
   let s = getShow(showId);
   if (!s || s.status !== "running") throw new ShowError("show not running");
   if (s.phase === "question") lock(showId, s.current_q);

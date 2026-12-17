@@ -628,7 +628,7 @@ function EndView({ st, board, proofUrl, showId }: { st: StateMsg; board: EndRow[
         <div className="bs-url bs-url-sm">
           <UrlText url={proofUrl} id={showId} />
         </div>
-        <p className="bs-paper-mute">Every payment, the answer key and its commitment ({short(s.commitment, 6)}), published before the first question.</p>
+        <p className="bs-paper-mute">Every payment and the answer key. Its commitment ({short(s.commitment, 6)}) was published before the first question.</p>
         {refunded > 0 && <p className="bs-refund">{ckb(refunded)} CKB went back to the sponsor</p>}
       </aside>
     </div>

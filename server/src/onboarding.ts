@@ -11,7 +11,7 @@ import { logEvent } from "./events.ts";
 import { hub, toHex, RpcError } from "./hub.ts";
 import { hubState, readyChannel } from "./hubState.ts";
 import { notify, registry } from "./notify.ts";
-import { balanceOf, sendGrantTx } from "./ckb.ts";
+import { balanceOf, ckbClient, sendGrantTx } from "./ckb.ts";
 
 export type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 
@@ -108,10 +108,18 @@ export async function onboard(pubkey: string) {
   if (p.stage === "ready" && p.channel_id) {
     await channelGone(p, false);
     p = getPlayer(pubkey)!;
+    // Still "ready": the channel is closing (cash-out takes about a minute) and its close isn't
+    // recorded yet. Re-onboarding now would grant again or open a second channel beside it.
+    if (p.stage === "ready") {
+      notify.player(pubkey, channelStatusMsg(p));
+      return p;
+    }
   }
   ourFailures.delete(pubkey); // they asked again: no waiting
   // new, failed, or a returning player whose channel was closed (cash-out).
-  const bal = await balanceOf(address);
+  // A failed balance read (CKB RPC down) still queues the grant: grantWave re-checks the balance
+  // of anyone granted before, and a stuck "new" would leave the player with no way forward.
+  const bal = await balanceOf(address).catch(() => -1n);
   if (bal >= BigInt(config.grantShannons)) {
     return setStage(pubkey, "open_queued", "wallet already funded", { open_attempts: 0 });
   }
@@ -147,11 +155,21 @@ async function grantWave() {
   if (!batch.length) return;
   granting = true;
   const sentAt = now();
+  let sent: string | null = null;
   try {
+    // Granted before (a retry, or a re-onboard after cash-out): skip anyone who already holds a grant.
+    for (const p of batch.filter((x) => x.grant_tx)) {
+      const bal = await balanceOf(p.address).catch(() => null);
+      if (bal !== null && bal >= BigInt(config.grantShannons)) setStage(p.pubkey, "open_queued", "wallet already funded", { open_attempts: 0 });
+    }
+    const funded = new Set(batch.filter((p) => getPlayer(p.pubkey)?.stage !== "grant_queued").map((p) => p.pubkey));
+    if (funded.size) batch.splice(0, batch.length, ...batch.filter((p) => !funded.has(p.pubkey)));
+    if (!batch.length) return;
     const txHash = await sendGrantTx(
       batch.map((p) => p.address),
       config.grantShannons,
       (h) => {
+        sent = h;
         db.prepare("INSERT INTO grants (tx_hash, outputs, amount_each, sent_at) VALUES (?, ?, ?, ?)").run(h, batch.length, config.grantShannons, sentAt);
         for (const p of batch) {
           setStage(p.pubkey, "granting", null, { grant_tx: h, grant_sent_at: sentAt });
@@ -166,12 +184,34 @@ async function grantWave() {
     logEvent(null, "grant_committed", { txHash, outputs: batch.length, msToCommit: t - sentAt });
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);
-    logEvent(null, "grant_failed", { error: msg, players: batch.length });
-    // Back to the queue. If the tx did go out, the balance check on the next hello skips the grant.
-    for (const p of batch) setStage(p.pubkey, "grant_queued", `grant failed, retrying: ${msg}`);
+    logEvent(null, "grant_failed", { error: msg, players: batch.length, txHash: sent });
+    if (sent) {
+      // The tx went out; only the wait for it failed. Sending again would grant twice: keep the
+      // players in "granting" and keep watching this tx.
+      void confirmGrantLater(sent, batch, sentAt);
+    } else for (const p of batch) setStage(p.pubkey, "grant_queued", `grant failed, retrying: ${msg}`);
   } finally {
     granting = false;
   }
+}
+
+/** A grant tx that went out but whose commit wait failed: poll it (errors are just retried) until it
+ *  commits, or give up after 15 min and re-queue, where grantWave's balance check stops a second grant. */
+async function confirmGrantLater(txHash: string, batch: PlayerRow[], sentAt: number) {
+  const until = now() + 15 * 60_000;
+  while (now() < until) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const st = await ckbClient.getTransaction(txHash).then((r) => r?.status ?? null, () => null);
+    if (st === "committed") {
+      const t = now();
+      db.prepare("UPDATE grants SET committed_at = ? WHERE tx_hash = ?").run(t, txHash);
+      for (const p of batch) if (getPlayer(p.pubkey)?.stage === "granting") setStage(p.pubkey, "open_queued", null, { granted_at: t });
+      logEvent(null, "grant_committed", { txHash, outputs: batch.length, msToCommit: t - sentAt, late: true });
+      return;
+    }
+    if (st === "rejected") break;
+  }
+  for (const p of batch) if (getPlayer(p.pubkey)?.stage === "granting") setStage(p.pubkey, "grant_queued", "grant not confirmed, retrying");
 }
 
 // ---------------------------------------------------------------- open queue
@@ -340,7 +380,9 @@ async function channelGone(p: PlayerRow, reonboard = true) {
     logEvent(null, "channel_closed", { pubkey: p.pubkey, channelId: p.channel_id, closeTx, flags: ch?.state.state_flags ?? null });
     // A force close (not the player's own cash-out) while they're still in the show: start a new
     // channel now instead of waiting for their next hello, or every later prize waits for a reload.
-    if (reonboard && forced && registry.isOnline(p.pubkey) && getPlayer(p.pubkey)?.stage === "new") {
+    // Same after a normal cash-out if a prize is still waiting for a channel (a "channel full" prize).
+    const waiting = !!db.prepare("SELECT 1 FROM payouts WHERE pubkey = ? AND status = 'waiting' LIMIT 1").get(p.pubkey);
+    if (reonboard && (forced || waiting) && registry.isOnline(p.pubkey) && getPlayer(p.pubkey)?.stage === "new") {
       logEvent(null, "reonboard_after_force_close", { pubkey: p.pubkey, channelId: p.channel_id });
       void onboard(p.pubkey).catch(() => {});
     }
@@ -389,6 +431,13 @@ function startOpen(p: PlayerRow) {
 }
 
 export function startOnboarding() {
-  setInterval(grantWave, config.grantWaveMs).unref();
-  setInterval(openTick, 1000).unref();
+  // A throw in a timer would take the server down mid-show: log it and try again next round.
+  setInterval(() => grantWave().catch((e) => console.error("grantWave", e)), config.grantWaveMs).unref();
+  setInterval(() => {
+    try {
+      openTick();
+    } catch (e) {
+      console.error("openTick", e);
+    }
+  }, 1000).unref();
 }

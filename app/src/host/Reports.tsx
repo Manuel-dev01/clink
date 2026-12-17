@@ -137,7 +137,7 @@ async function showReportHtml(p: Proof, r: HostReport) {
   const sum = (f: (t: Proof["escrow"][number]) => boolean) => p.escrow.filter(f).reduce((a, t) => a + t.amount, 0);
   const esc_ = p.escrow.length
     ? [
-        ["Tranches", `${p.escrow.length} · ${ckbExact(sum(() => true))} CKB in hold invoices`],
+        ["Parts", `${p.escrow.length} · ${ckbExact(sum(() => true))} CKB in hold invoices`],
         ["Locked by the sponsor", `${ckbExact(sum((t) => t.heldAt != null))} CKB (${p.escrow.filter((t) => t.heldAt != null).length} paid and held)`],
         ["Held now", `${ckbExact(sum((t) => t.status === "held"))} CKB`],
         ["Settled to the hub", `${ckbExact(sum((t) => t.status === "settled"))} CKB`],
@@ -192,7 +192,7 @@ ${kv([
   ["Latency, reveal to paid: median (p50) / p95", `${msTxt(st?.payouts?.latencyMs?.p50)} / ${msTxt(st?.payouts?.latencyMs?.p95)} (n = ${st?.payouts?.latencyMs?.n ?? 0}, successful payouts)`],
 ])}
 <h2>By question</h2>
-<table><thead><tr><th>Q</th><th class="num">Answered</th><th class="num">Right</th><th class="num">Paid</th><th class="num">CKB paid</th><th class="num">p50</th><th>Tranche</th></tr></thead><tbody>
+<table><thead><tr><th>Q</th><th class="num">Answered</th><th class="num">Right</th><th class="num">Paid</th><th class="num">CKB paid</th><th class="num">p50</th><th>Part</th></tr></thead><tbody>
 ${qs
   .map(
     (q) =>

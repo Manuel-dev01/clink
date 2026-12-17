@@ -14,6 +14,8 @@ export function CashOut(p: {
   onStarted?: (channelId: string) => void;
   /** Offer "Keep for next show" (end screen). */
   offerKeep?: boolean;
+  /** Prizes of this show still on their way: closing the channel now would hold them up. */
+  owed?: number;
 }) {
   const [cash, setCash] = useState<"idle" | "closing" | "kept">("idle");
   const [err, setErr] = useState("");
@@ -26,12 +28,17 @@ export function CashOut(p: {
     p.onStarted?.(channel.channelId);
     try {
       await cashOut(wallet, channel.channelId);
+      let closed = false;
       for (let i = 0; i < 120; i++) {
         const c = await hubChannel(wallet, true);
         p.setChannel(c);
-        if (c?.closeTx) break;
+        if (c?.closeTx) {
+          closed = true;
+          break;
+        }
         await new Promise((r) => setTimeout(r, 2000));
       }
+      if (!closed) setErr("The prize hub hasn't signed the close yet. Your coins are safe in the channel: try again later from your wallet page.");
     } catch (e) {
       setErr(`Cash-out failed: ${(e as Error).message}`);
     }
@@ -81,7 +88,7 @@ export function CashOut(p: {
             </span>
           </li>
         </ol>
-        {!confirmed && <p className="p-body soft">Not confirmed yet. Keep this tab open; it takes about a minute.</p>}
+        {!confirmed && !err && <p className="p-body soft">Not confirmed yet. Keep this tab open; it takes about a minute.</p>}
         {channel?.closeTx && (
           <a className="p-fine-link" data-bot="close-tx" href={txUrl(channel.closeTx)} target="_blank" rel="noreferrer">
             Track it on the explorer ({short(channel.closeTx)})
@@ -99,13 +106,14 @@ export function CashOut(p: {
   if (channel.state !== "ChannelReady") return <p className="p-fine">Your prize channel is still opening ({channel.state}).</p>;
 
   const hubUp = p.hubLink === "up";
+  const waitPrizes = (p.owed ?? 0) > 0;
   return (
     <div className="p-cash">
       {cash === "idle" && (
         <div className="p-actions">
-          <button className="c-btn two-line" data-bot="cashout" onClick={go} disabled={!hubUp}>
+          <button className="c-btn two-line" data-bot="cashout" onClick={go} disabled={!hubUp || waitPrizes}>
             <span>Cash out {ckb(channel.local)} CKB</span>
-            <span className="sub">Plus your 100 CKB reserve, to your own address · about a minute</span>
+            <span className="sub">{waitPrizes ? "Wait for your last prize to land first" : "Plus your 100 CKB reserve, to this browser's CKB address · about a minute"}</span>
           </button>
           {p.offerKeep && (
             <button className="c-btn ghost two-line" onClick={() => setCash("kept")}>

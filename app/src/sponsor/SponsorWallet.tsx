@@ -164,7 +164,7 @@ function Panel({ p, w }: { p: Proof; w: Ready }) {
   const [opening, setOpening] = useState(false);
   const [err, setErr] = useState("");
 
-  // Our own node's view of each tranche payment (what it sent, held, settled or got back).
+  // Our own node's view of each part payment (what it sent, held, settled or got back).
   const readMine = useCallback(async () => {
     const out: Record<string, MyPayment | null> = {};
     for (const t of esc) out[t.paymentHash] = await myPayment(node, t.paymentHash);
@@ -250,7 +250,7 @@ function Panel({ p, w }: { p: Proof; w: Ready }) {
         <Step n={1} title="Your sponsor wallet" done={!needOpen || funded || !!pending}>
           <Address w={w} />
           {toPay === 0 && !holding ? (
-            <p className="sw-p">{et.n && esc.every((t) => t.status !== "open" && t.status !== "creating") ? "Every tranche is already paid or closed: nothing to fund." : "Nothing left to pay from this wallet."}</p>
+            <p className="sw-p">{et.n && esc.every((t) => t.status !== "open" && t.status !== "creating") ? "Every part is already paid or closed: nothing to fund." : "Nothing left to pay from this wallet."}</p>
           ) : needOpen && !pending ? (
             <>
               <dl className="sw-kv">
@@ -516,7 +516,7 @@ const RESULT_LABEL: Record<PayResult["stage"], string> = { checking: "checkingâ€
 
 function TrancheTable({ esc, mine, results }: { esc: Tranche[]; mine: Record<string, MyPayment | null>; results: Record<number, PayResult> }) {
   return (
-    <div className="pf-scroll" role="region" aria-label="Your tranche payments" tabIndex={0}>
+    <div className="pf-scroll" role="region" aria-label="Your part payments" tabIndex={0}>
       <table className="pf-table">
         <thead>
           <tr>
@@ -607,7 +607,7 @@ function Withdraw({ w, ch, poolClosed, holding }: { w: Ready; ch: SponsorChannel
   if (!poolClosed || holding || ch.offered > 0)
     return (
       <p className="sw-p">
-        Available once every tranche is settled or refunded. The host does this at the end of the show; until then your payments are held in this channel.
+        Available once every part is settled or refunded. The host does this at the end of the show; until then your payments are held in this channel.
       </p>
     );
   return (

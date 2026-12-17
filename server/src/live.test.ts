@@ -266,3 +266,17 @@ test("ending a show on a locked question reveals it first, so its right answers 
   const paid = db.prepare("SELECT pubkey FROM payouts WHERE show_id = ? AND q = 0").all(s.id) as { pubkey: string }[];
   assert.deepEqual(paid.map((p) => p.pubkey), [pk(901)]);
 });
+
+test("the operator's create route checks its input too", () => {
+  const bad: [object, RegExp][] = [
+    [{ title: "" }, /title/],
+    [{ prizeCkb: 0 }, /prize/],
+    [{ prizeCkb: Number.NaN }, /prize/],
+    [{ questionSecs: -3 }, /seconds/],
+    [{ maxPlayers: 0 }, /player cap/],
+    [{ questions: "nope" }, /./],
+  ];
+  for (const [over, why] of bad)
+    assert.throws(() => createShow({ title: "Op", questions: QS, ...over } as never), (e: Error) => e instanceof ShowError && why.test(e.message), JSON.stringify(over));
+  assert.equal(createShow({ title: " Op ", questions: QS }).title, "Op");
+});

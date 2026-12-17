@@ -24,6 +24,14 @@ import { hubPeerStatus } from "./hubPeer.ts";
 import { canHost, closeAbandonedRooms, createRoom, roomLimits, type RoomInput } from "./rooms.ts";
 
 // nginx runs on this machine and sets X-Forwarded-For; only then is the header believed (room limits).
+if (config.hostToken === "dev-host-token")
+  console.warn("WARNING: HOST_TOKEN is not set: the operator console accepts the public default token. Set HOST_TOKEN in server/.env before going online.");
+
+// Cash-outs already in the proof log, by channel id (one line per channel).
+const cashoutLogged = new Set<string>();
+// Last line of defence: a rejected promise nobody awaited is logged, not a crash in the middle of a show.
+process.on("unhandledRejection", (e) => console.error("unhandledRejection", e));
+
 const app = Fastify({ logger: { level: "info" }, bodyLimit: 1_000_000, trustProxy: "127.0.0.1" });
 await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
@@ -221,11 +229,17 @@ app.register(async (f) => {
     let showId: string | null = null;
     let pubkey: string | null = null;
     const ua = req.headers["user-agent"];
+    let rateSec = 0;
+    let rateN = 0;
 
     const fail = (ref: string | undefined, e: unknown) =>
       sink.send({ t: "error", ref, error: e instanceof ShowError || e instanceof Error ? e.message : String(e) });
 
     socket.on("message", async (raw) => {
+      // A page sends a few messages a second at most: a socket that floods is closed.
+      const sec = Math.floor(Date.now() / 1000);
+      if (sec !== rateSec) (rateSec = sec), (rateN = 0);
+      if (++rateN > 30) return socket.close(1008, "too many messages");
       let msg: Record<string, any>;
       try {
         msg = JSON.parse(String(raw));
@@ -275,7 +289,11 @@ app.register(async (f) => {
               sink.send({ t: "payout", replay: true, payoutId: po.id, showId: s.id, q: po.q, amount: po.amount, status: po.status, attempts: po.attempts, latencyMs: po.latency_ms, method: po.method, paymentHash: po.payment_hash, reason: po.reason });
             sendLeaderboard(sink, s.id, pk);
             sink.send({ t: "hub_peer", connected: hubState.peers.has(pk) });
-            const p = await onboard(pk);
+            // An ended show needs no new channel (a returning player who cashed out would get a fresh
+            // 400 CKB one just by reopening the link), unless a prize of theirs is still waiting for one.
+            const over = s.status === "ended" || s.status === "settled";
+            const owed = db.prepare("SELECT 1 FROM payouts WHERE show_id = ? AND pubkey = ? AND status = 'waiting' LIMIT 1").get(s.id, pk);
+            const p = over && !owed ? getPlayer(pk)! : await onboard(pk);
             sink.send(channelStatusMsg(p));
             // invoice requests sent while this player was away
             resendInvoiceRequests(pk);
@@ -317,7 +335,11 @@ app.register(async (f) => {
           }
 
           case "cashout_started": {
-            if (pubkey) logEvent(showId, "cashout_started", { pubkey, channelId: msg.channelId ?? null });
+            // Logged in the public proof log: only the player's own current channel, once.
+            const ch = String(msg.channelId ?? "");
+            if (!pubkey || !/^0x[0-9a-f]{64}$/.test(ch) || getPlayer(pubkey)?.channel_id !== ch || cashoutLogged.has(ch)) return;
+            cashoutLogged.add(ch);
+            logEvent(showId, "cashout_started", { pubkey, channelId: ch });
             return;
           }
 

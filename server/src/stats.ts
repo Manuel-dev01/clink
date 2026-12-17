@@ -24,6 +24,13 @@ export function showStats(showId: string) {
     )
     .all(showId) as { pubkey: string; stage: string; first_seen: number; ready_at: number | null; user_agent: string | null; cashed_out_at: number | null; joined_at: number }[];
 
+  // ready_at / cashed_out_at are the player's latest, shared across shows: count them for this show
+  // only up to its end (cash-outs up to 2 h after), so a finished show's numbers don't change later.
+  const end = (db.prepare("SELECT ended_at FROM shows WHERE id = ?").get(showId) as { ended_at: number | null } | undefined)?.ended_at ?? Infinity;
+  for (const p of players) {
+    if (p.ready_at && p.ready_at > end) p.ready_at = null;
+    if (p.cashed_out_at && p.cashed_out_at > end + 2 * 3600_000) p.cashed_out_at = null;
+  }
   const stages: Record<string, number> = {};
   const devices: Record<string, number> = {};
   const toReady: number[] = [];

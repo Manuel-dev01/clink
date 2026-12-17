@@ -79,7 +79,7 @@ export function SponsorApp({ showId }: { showId: string }) {
       <div className="pf sponsor">
         <PaperNav where="Sponsor view" />
         <p className="pf-pad pf-state bad" role="alert">
-          Could not load this show: {err}
+          {/no such show/.test(err) ? "There's no show with this code. Check the link." : `Could not load this show: ${err}`} <a href="/">Go to the home page</a>
         </p>
       </div>
     );
@@ -198,12 +198,12 @@ function Fund({ p, state, total }: { p: Proof; state: StateMsg["show"] | null; t
           </li>
           <li>
             <span className="sp-num">ii.</span>
-            <span>At the end, a question's tranche is settled only if at least one prize for it was delivered. Every other tranche is cancelled, which returns it to the sponsor.</span>
+            <span>At the end, a question's part is settled only if at least one prize for it was delivered. Every other part is cancelled, which returns it to the sponsor.</span>
           </li>
           <li>
             <span className="sp-num">iii.</span>
             <span>
-              Every tranche and every payout is listed on the public <a href={`/proof/${s.id}`}>proof page</a>, with hashes anyone can check.
+              Every part and every payout is listed on the public <a href={`/proof/${s.id}`}>proof page</a>, with hashes anyone can check.
             </span>
           </li>
         </ol>
@@ -212,14 +212,14 @@ function Fund({ p, state, total }: { p: Proof; state: StateMsg["show"] | null; t
         <div className="sp-dark-k">The pool</div>
         <dl className="sp-kv">
           <dt>Questions</dt>
-          <dd>{et.n} tranches</dd>
-          <dt>Each tranche</dt>
+          <dd>{et.n} parts</dd>
+          <dt>Each part</dt>
           <dd>{ckb(each)} CKB</dd>
           <dt>Prize per right answer</dt>
           <dd>{ckb(s.prize)} CKB</dd>
           {cover != null && (
             <>
-              <dt>Each tranche covers</dt>
+              <dt>Each part covers</dt>
               <dd>
                 {cover} winner{cover === 1 ? "" : "s"}
               </dd>
@@ -232,7 +232,7 @@ function Fund({ p, state, total }: { p: Proof; state: StateMsg["show"] | null; t
           <span>CKB</span>
         </div>
         <p className="sp-dark-p">
-          The most the sponsor can be charged. A hold invoice settles for its full amount only, so a question with one winner still settles its whole tranche;
+          The most the sponsor can be charged. A hold invoice settles for its full amount only, so a question with one winner still settles its whole part;
           questions nobody wins are refunded.
         </p>
         <div className="sp-progress">
@@ -240,7 +240,7 @@ function Fund({ p, state, total }: { p: Proof; state: StateMsg["show"] | null; t
             <b>
               {heldOrSettled} of {et.n}
             </b>{" "}
-            tranches paid and held
+            parts paid and held
           </div>
           <span className="sp-dots" aria-hidden>
             {esc.map((t) => (
@@ -250,7 +250,7 @@ function Fund({ p, state, total }: { p: Proof; state: StateMsg["show"] | null; t
         </div>
         <div className="sp-status" role="status">
           <span className={`sp-status-dot${heldOrSettled === et.n ? " ok" : ""}`} aria-hidden />
-          {heldOrSettled === et.n ? "Pool locked: every tranche is held" : heldOrSettled ? "Payments arriving…" : "Waiting for the sponsor's payments"}
+          {heldOrSettled === et.n ? "Pool locked: every part is held" : heldOrSettled ? "Payments arriving…" : "Waiting for the sponsor's payments"}
         </div>
       </aside>
     </div>
@@ -348,7 +348,7 @@ function Live({ p, state, rows, total, paid, paidCount }: { p: Proof; state: Sta
           <h1 className="pf-h1 sp-h1-m">
             The pool, <i>live</i>
           </h1>
-          <span className="pf-sub">Each question's prizes are covered by its own {ckb(p.escrow[0].amount)} CKB tranche.</span>
+          <span className="pf-sub">Each question's prizes are covered by its own {ckb(p.escrow[0].amount)} CKB part.</span>
         </div>
         <QBars rows={rows} current={cur} />
       </div>
@@ -368,7 +368,7 @@ function Live({ p, state, rows, total, paid, paidCount }: { p: Proof; state: Sta
           <div className="sp-dark-k2">Held in escrow</div>
           <div className="sp-mid">{ckb(et.held)}</div>
           <div className="sp-dark-n">
-            CKB · {et.heldCount} of {et.n} tranches
+            CKB · {et.heldCount} of {et.n} parts
           </div>
         </div>
         {(et.settled > 0 || et.refunded > 0) && (
@@ -384,7 +384,7 @@ function Live({ p, state, rows, total, paid, paidCount }: { p: Proof; state: Sta
           </div>
         )}
         {et.heldCount + p.escrow.filter((t) => t.status === "settled").length < et.n && (
-          <p className="sp-warn">Not every tranche is held: questions whose tranche the sponsor never paid have no escrow behind them and are cancelled at the end.</p>
+          <p className="sp-warn">Not every part is held: questions whose part the sponsor never paid have no escrow behind them and are cancelled at the end.</p>
         )}
         <div className="sp-tiles">
           {state && (
@@ -436,13 +436,12 @@ function Wrap({ p, paid, paidCount, winners, total }: { p: Proof; paid: number; 
         </h1>
         {et.final ? (
           <Check state="ok">
-            Pool closed{et.closedAt ? ` at ${hhmmss(et.closedAt)}` : ""}: {p.escrow.filter((t) => t.status === "settled").length} settled,{" "}
-            {p.escrow.filter((t) => t.status === "cancelled").length} refunded
+            Pool closed{et.closedAt ? ` at ${hhmmss(et.closedAt)}` : ""}: {ckb(et.settled)} CKB to the prizes, {ckb(et.refunded)} CKB back to the sponsor
             {p.escrow.some((t) => t.status === "expired") ? `, ${p.escrow.filter((t) => t.status === "expired").length} expired unpaid` : ""}
           </Check>
         ) : (
           <Check state="wait">
-            {et.heldCount} tranche{et.heldCount === 1 ? "" : "s"} still held. Each is decided once the last payouts finish (at most 5 minutes after the end), then
+            {et.heldCount} part{et.heldCount === 1 ? "" : "s"} still held. Each is decided once the last payouts finish (at most 5 minutes after the end), then
             settled or refunded.
           </Check>
         )}
@@ -518,12 +517,12 @@ function QBars({ rows, current = null }: { rows: QRow[]; current?: number | null
           <thead>
             <tr>
               <th scope="col">Q</th>
-              <th scope="col">Share of the tranche</th>
+              <th scope="col">Share of the part</th>
               <th scope="col" className="num">
                 Prizes, CKB
               </th>
               <th scope="col" className="num">
-                Tranche
+                Part
               </th>
             </tr>
           </thead>
@@ -592,11 +591,11 @@ function Terms({ p }: { p: Proof }) {
         <dd>From the sponsor's payment until the host settles or cancels it at the end of the show.</dd>
         <dt>Settled</dt>
         <dd>
-          A question's whole tranche, if at least one prize for it was delivered (or may have been: still pending five minutes after the end). It moves to the
+          A question's whole part, if at least one prize for it was delivered (or may have been: still pending five minutes after the end). It moves to the
           hub's side of the sponsor → hub channel; the prizes themselves go out over the hub's player channels.
         </dd>
         <dt>Refunded</dt>
-        <dd>Every other tranche is cancelled: the held payment fails back to the sponsor's node. Tranches never paid are cancelled too.</dd>
+        <dd>Every other part is cancelled: the held payment fails back to the sponsor's node. Parts never paid are cancelled too.</dd>
         <dt>Bound to the show</dt>
         <dd>
           Each invoice description names this show and its answer-key commitment H=<span className="pf-mono pf-break">{short(p.show.commitment, 8)}</span>.
@@ -604,7 +603,7 @@ function Terms({ p }: { p: Proof }) {
         <dt>Trust</dt>
         <dd>
           The sponsor trusts the host to cancel unused tranches. The <a href={`/proof/${p.show.id}`}>proof page</a> lists each decision and its reason, and
-          shows each settled tranche's preimage so anyone can check it against the payment hash.
+          shows each settled part's preimage so anyone can check it against the payment hash.
         </dd>
       </dl>
     </section>
