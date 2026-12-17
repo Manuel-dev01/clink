@@ -1,6 +1,6 @@
 # Testing
 
-How Clink! has been tested, and what the tests measured. All shows below ran on CKB testnet and were played by labelled bots, simulated phones or our own scripted checks. No real players yet.
+How Clink! has been tested, and what the tests measured. All shows below ran on CKB testnet and were played by labelled bots, simulated phones or our own scripted checks, except one show with real people on 17 Dec (section 2, show `b4e08178`).
 
 ## Contents
 
@@ -32,6 +32,7 @@ The latest Docker stack run on the current code (17 Dec) passed every step: 2 pl
 | Local, Dec 13, show `63906eb1` | 3 bots | 4 of 4 | 472 / 633 ms | All by invoice, no retries; cash-out committed |
 | Live site, Dec 13, show `0902670f` | 4 bots joined, 3 ready | 7 of 7 | 665 / 991 ms | Bots on a laptop in Nigeria, hub in London |
 | Live site, Dec 15, show `979a6c9e` | 3 bots | 8 of 8 | 890 / 1,434 ms | Room opened at `/host` by a scripted browser, no password; prize pool settled |
+| **Live site, Dec 17, show `b4e08178`** | **3 real people** (the developer and two friends): 2 Android phones, 1 laptop | 15 of 15 | 1.3 s / 4.5 s | First show with real people, 10 questions. Ready in a median of 109 s (slowest 146 s); 25 answers, 15 right; 7 of 10 questions had a winner, so 700 CKB of the 1,000 CKB pool went to prizes and 300 CKB back to the sponsor; all 3 players cashed out on-chain. [Proof](https://playclink.duckdns.org/proof/b4e08178). The players found three interface problems (host number boxes, cash-out button layout, wallet headline after cash-out), fixed the same day in `068d437` |
 | Live solo round, Dec 17, show `485d0cc5` | 1 scripted browser | 2 of 2 (wrong answer not paid) | 0.95 s and 1.25 s | Landing page to cash-out on-chain in 239 s |
 | Live sweep, Dec 17, show `d0d097c3` | 1 scripted phone-sized browser | 1 of 1 | 664 ms | Ready 115 s after joining; reports, cash-out, proof check, "Run it again". The script used an Android browser identity, so this show's proof page counts it as an Android player, not a bot |
 

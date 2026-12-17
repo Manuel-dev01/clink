@@ -123,7 +123,7 @@ What we learned about Fiber on the way, including why the welcome grant is 162 C
 |---|---|
 | Fiber nodes, grants, channels, prizes, prize pool, cash-out | Live on CKB testnet |
 | Sponsor | A real Fiber node with a real channel, but run by us |
-| Players so far | Labelled bots, simulated phones and our own checks; no real players yet |
+| Players so far | One show with real people on 17 Dec: the developer and two friends, on 2 Android phones and a laptop; 15 of 15 prizes paid, all 3 cashed out ([proof](https://playclink.duckdns.org/proof/b4e08178)). Everything else: labelled bots, simulated phones and our own checks |
 | Phones | A full show passed in an Android emulator and an iPhone simulator; not yet on real phones |
 | Prizes | Testnet CKB, no cash value. Mainnet and stablecoins are not built |
 
@@ -194,7 +194,7 @@ Load tests (15 and 30 bots), phone results and the code audit are in [docs/TESTI
 ## Known limitations
 
 - Testnet only. Prizes are testnet CKB with no cash value.
-- No real players yet: every show so far was played by labelled bots, simulated phones or our own checks.
+- Only one show with real people so far (3 players, 17 Dec). Every other show was played by labelled bots, simulated phones or our own checks, and no real iPhone has been tested.
 - Phones have passed in an Android emulator and an iPhone simulator, not yet on real phones.
 - "About a second" holds for small shows. With 15 bots the median payout was 1.9 s, with 30 bots 8.2 s (all bots on one laptop; the cause is not proven).
 - The player's page must be open and in front to receive a prize. A prize for a closed or hidden page waits and is paid when the page is back.
