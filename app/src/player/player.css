@@ -291,3 +291,9 @@ a.p-step-s { color: var(--gold-soft); }
 .p-send-confirm { display: flex; flex-direction: column; gap: 10px; }
 .p-send-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .p-send .p-status, .p-send .p-error-detail { margin: 0; }
+.p-send .p-send { margin: 0; padding: 0; background: none; border-radius: 0; }
+.p-key { min-height: 0; padding: 12px 14px; resize: none; font-size: 13px; line-height: 1.45; word-break: break-all; }
+.p-notice .p-send, .p-notice .c-btn.ghost { margin-left: 0; margin-right: 0; }
+.p-file { position: relative; overflow: hidden; cursor: pointer; }
+.p-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.p-file:focus-within { outline: 2px solid var(--gold-soft); outline-offset: 2px; }

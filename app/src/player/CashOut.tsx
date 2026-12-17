@@ -89,6 +89,11 @@ export function CashOut(p: {
           </li>
         </ol>
         {!confirmed && !err && <p className="p-body soft">Not confirmed yet. Keep this tab open; it takes about a minute.</p>}
+        {confirmed && location.pathname !== "/wallet" && (
+          <a className="p-fine-link" href="/wallet">
+            Keep your coins safe: back up your wallet key, or send them to another wallet →
+          </a>
+        )}
         {channel?.closeTx && (
           <a className="p-fine-link" data-bot="close-tx" href={txUrl(channel.closeTx)} target="_blank" rel="noreferrer">
             Track it on the explorer ({short(channel.closeTx)})

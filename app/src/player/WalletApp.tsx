@@ -6,6 +6,8 @@ import { hasKeys } from "../lib/keystore";
 import { addrUrl, ckb } from "../lib/format";
 import { CashOut } from "./CashOut";
 import { SendOut } from "./SendOut";
+import { BackupKey, ownKeyHex } from "./BackupKey";
+import { RecoverKey } from "./RecoverKey";
 import { envProblem, lsGet } from "./env";
 import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
 import { useWalletLock, useWalletNode, WALLET_SLOT } from "./useWallet";
@@ -64,6 +66,8 @@ export function WalletApp() {
         <Notice title="No wallet in this browser yet" actions={back}>
           <p className="p-body">Your Clink! wallet is created the first time you join a show, and lives in this browser only.</p>
           <p className="p-body soft">Scan the QR code on the host's screen to join one.</p>
+          <p className="p-body soft">Saved a backup from another browser? Recover it here: send the coins on, or keep playing with it in this browser.</p>
+          <RecoverKey canRestore />
         </Notice>
       </Shell>
     );
@@ -80,6 +84,7 @@ export function WalletApp() {
           }
         >
           <p className="p-error-detail">{w.bootError}</p>
+          <RecoverKey />
         </Notice>
       </Shell>
     );
@@ -138,9 +143,14 @@ export function WalletApp() {
           )}
         </div>
         {w.boot === "up" && <CashOut wallet={w.wallet} channel={ch} setChannel={w.setChannel} hubLink={w.hubLink} />}
-        {/* Only with no channel open, so a send can never touch channel funds. */}
-        {w.boot === "up" && ch !== undefined && inChannel == null && w.wallet && w.cfg && <SendOut node={w.wallet.node} ckbRpcUrl={w.cfg.ckbRpcUrl} onchain={onchain} />}
-        <p className="p-fine">Testnet CKB, no cash value. Your wallet, and the address you cash out to, live in this browser only: clearing this site's data deletes both, so send your coins to another wallet to keep them.</p>
+        {/* Only with no channel open, so a send can never touch channel funds; and not while a cash-out is still
+            settling, or it would send what's at the address now and the closing payout would arrive after it. */}
+        {w.boot === "up" && ch !== undefined && (ch === null || ch.state === "Closed") && w.wallet && w.cfg && (
+          <SendOut fromAddress={w.wallet.node.address} loadKey={ownKeyHex} expectLock={w.wallet.node.lockScript} ckbRpcUrl={w.cfg.ckbRpcUrl} onchain={onchain} />
+        )}
+        {w.boot === "up" && w.wallet && <BackupKey address={w.wallet.node.address} />}
+        {w.boot === "up" && <RecoverKey ownAddress={w.wallet?.node.address} />}
+        <p className="p-fine">Testnet CKB, no cash value. Your wallet, and the address you cash out to, live in this browser only: clearing this site's data deletes both, so back up your key or send your coins to another wallet to keep them.</p>
         {back}
       </section>
     </Shell>

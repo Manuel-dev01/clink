@@ -41,6 +41,7 @@ You need Chrome or Edge, on a computer or an Android phone. iPhone Safari has pa
 5. After each reveal the prize lands on your screen with its time in milliseconds.
 6. At the end press **Cash out**. The channel closes and your winnings plus the 100 CKB reserve go to your browser's CKB address. Follow it on the explorer link.
 7. Optional: open **Your wallet** and use **Send to another wallet** to move everything to a CKB testnet address you control (JoyID, Neuron, …). Your browser signs it with its own key; no server is involved.
+8. Optional: on the same page, **Back up your wallet key** shows your key (after a warning) and saves it as a password-protected file. In any other browser, **Recover coins from a backup key** on `/wallet` opens that file (or a pasted key). From there you can send the coins wherever you choose, or, in a browser with no wallet yet, make it that browser's wallet and keep playing.
 
 Our own check of this path on the live site (17 Dec): both right answers paid 0.95 s and 1.25 s after the reveal, the wrong one not paid, cash-out on-chain 239 s after the first click.
 
@@ -202,7 +203,7 @@ Load tests (15 and 30 bots), phone results and the code audit are in [docs/TESTI
 - The show server holds the answer key during the show. The proof page lets anyone check afterwards that it wasn't changed.
 - Joining doesn't yet prove that the player owns their wallet key: someone who knows a player's public key could answer for them and cost them a prize, though never receive it.
 - A sponsor's part of the pool for a question is used whole if anyone wins it, even if fewer people won than it covers.
-- Wallet keys are stored unencrypted in the browser. Clearing the site's data loses the wallet; cash out and send the coins to another wallet to keep them. There's no key export or backup yet.
+- Wallet keys are stored unencrypted in the browser. Clearing the site's data loses the wallet unless you backed up its key first (Back up your wallet key on `/wallet`; the backup file is encrypted with your password). The backup reaches coins on-chain, so prizes still inside an open prize channel need a cash-out first.
 - One rare case after a forced channel close could pay a prize twice. It has never been seen ([docs/PAYMENTS.md](docs/PAYMENTS.md#players-who-arent-ready--drop)).
 
 ## What's next

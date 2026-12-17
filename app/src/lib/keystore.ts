@@ -57,3 +57,17 @@ export async function loadOrCreateKeys(slot = "default"): Promise<{ keys: Player
 export async function hasKeys(slot = "default"): Promise<boolean> {
   return (await kvGet<PlayerKeys>(`keys:${slot}`)) != null;
 }
+
+/**
+ * Make a backed-up on-chain key this browser's wallet. Only when the browser has no wallet yet, so an
+ * existing wallet (and any channel it has open) is never overwritten. The node gets a fresh identity
+ * (fiberKey); the address, and so the coins at it, come from the restored ckbKey.
+ */
+export async function restoreCkbKey(slot: string, ckbKeyHex: string): Promise<void> {
+  const k = `keys:${slot}`;
+  if (await kvGet<PlayerKeys>(k)) throw new Error("This browser already has a wallet, so nothing was changed.");
+  const hex = ckbKeyHex.replace(/^0x/, "");
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error("That isn't a valid key.");
+  const ckbKey = Uint8Array.from(hex.match(/../g)!.map((b) => parseInt(b, 16)));
+  await kvSet(k, { fiberKey: crypto.getRandomValues(new Uint8Array(32)), ckbKey, createdAt: Date.now() } satisfies PlayerKeys);
+}
