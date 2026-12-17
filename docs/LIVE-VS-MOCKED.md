@@ -18,7 +18,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e bot close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
 | Keep channel for next show | Live | Returning bots played on the live site over channels they already had: show `259a8cd0`, 3 bots, 14 of 14 paid |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
-| Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
+| Proof page | Live | https://playclink.duckdns.org/proof/0902670f |
 | Host console, big screen | Live. Anyone can open and run a room at `/host` without a password (ARCHITECTURE.md §4, rooms); tested live by a scripted browser, not yet by a person | `/host`, `/screen/:id`; show `979a6c9e` (docs/PAYMENTS.md) |
 | Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §7 and §11 |
 | Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |

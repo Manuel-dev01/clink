@@ -4,7 +4,7 @@ A live quiz where every right answer is paid to the player's own wallet over the
 
 Players open a link and play. There is no app to install, no account and no bank details: the page starts a real Fiber node in the browser, and each prize arrives over a payment channel while the next question is still on screen. Everything runs on CKB testnet.
 
-**Live:** https://clink.45-32-179-191.sslip.io · **Finished show to inspect:** [proof page](https://clink.45-32-179-191.sslip.io/proof/979a6c9e) · **Built for:** Show Me the Use Case: Fiber Network Product Hackathon (December 2026)
+**Live:** https://playclink.duckdns.org · **Finished show to inspect:** [proof page](https://playclink.duckdns.org/proof/979a6c9e) · **Built for:** Show Me the Use Case: Fiber Network Product Hackathon (December 2026)
 
 [![CI](https://github.com/Manuel-dev01/clink/actions/workflows/ci.yml/badge.svg)](https://github.com/Manuel-dev01/clink/actions/workflows/ci.yml) [![Docker stack](https://github.com/Manuel-dev01/clink/actions/workflows/docker.yml/badge.svg)](https://github.com/Manuel-dev01/clink/actions/workflows/docker.yml)
 
@@ -34,7 +34,7 @@ You need Chrome or Edge, on a computer or an Android phone. iPhone Safari has pa
 
 ### 1. Play a round alone (about 4 minutes, one browser)
 
-1. Open https://clink.45-32-179-191.sslip.io and press **Play a 3-question round alone**.
+1. Open https://playclink.duckdns.org and press **Play a 3-question round alone**.
 2. Type a name and press **Join the show**.
 3. Wait while your wallet is set up. The page shows each step: the wallet starts, a 162 CKB welcome grant arrives on-chain, and a prize channel opens. This takes one to three minutes, the first time only.
 4. The round runs by itself: three questions, 20 seconds each, 10 CKB for each right answer. Keep the tab in front while you play. Answer one wrong to see that only right answers are paid.
@@ -47,7 +47,7 @@ Our own check of this path on the live site (17 Dec): both right answers paid 0.
 
 On one computer, put the host and the player in **separate windows side by side**, not two tabs of one window. A prize goes only to a page that is in front, so a player tab left in the background gets its prize when you switch back to it, and its time then looks slow.
 
-1. Open https://clink.45-32-179-191.sslip.io/host. No password. Load a sample set or type your own questions, then press **Create show**.
+1. Open https://playclink.duckdns.org/host. No password. Load a sample set or type your own questions, then press **Create show**.
 2. The prize pool locks: a demo sponsor pays one hold invoice per question to the show's payment hub. **Ready check** shows it.
 3. Open **Big screen** in one window (it has a QR code) and the **player link** in another browser or on a phone. Join as in step 1.
 4. When the player shows as ready, press **Start show**. Use **Reveal** and **Next** for each question. Prizes go out at each reveal.
@@ -55,7 +55,7 @@ On one computer, put the host and the player in **separate windows side by side*
 
 ### 3. Check a finished show (2 minutes, nothing to install)
 
-Open the [proof page of show 979a6c9e](https://clink.45-32-179-191.sslip.io/proof/979a6c9e), a test show played by 3 labelled bots (8 of 8 prizes paid, median 890 ms).
+Open the [proof page of show 979a6c9e](https://playclink.duckdns.org/proof/979a6c9e), a test show played by 3 labelled bots (8 of 8 prizes paid, median 890 ms).
 
 1. **The fingerprint**: a hash of the answer key and a secret salt, published when the show was created. The page recomputes it in your browser from the revealed key and shows whether it matches.
 2. **Where the pool went**: each question's part of the sponsor's prize pool, settled or refunded.

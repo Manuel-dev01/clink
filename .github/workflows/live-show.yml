@@ -18,7 +18,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: A stranger hosts, bots play
         env:
-          GBAM_APP: https://clink.45-32-179-191.sslip.io
+          GBAM_APP: https://playclink.duckdns.org
           CHROME_PATH: /usr/bin/google-chrome
           PLAYERS: ${{ inputs.players }}
         run: |

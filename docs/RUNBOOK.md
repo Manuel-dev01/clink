@@ -12,7 +12,7 @@ How to run Clink! on your own machine, deploy it to a server, and host a show. F
 
 Testnet only. Never point any of this at mainnet. Never commit keys, `.env` files or `/opt/gbam/.secrets/*`.
 
-Live: https://clink.45-32-179-191.sslip.io (app), `hub.45-32-179-191.sslip.io` (hub WSS).
+Live: https://playclink.duckdns.org (app; https://clink.45-32-179-191.sslip.io serves the same site), `hub.45-32-179-191.sslip.io` (hub WSS).
 
 ## 1. Run it locally (Windows / macOS / Linux)
 
@@ -58,7 +58,7 @@ Checked on an empty machine by GitHub Actions "Docker stack" (run 49671604188, D
 
 ## 2. Deploy to a VPS (as done on Dec 13, 2026)
 
-Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no provider backups (DECISIONS.md); the database and fnn stores are backed up by `infra/backup.sh` on a timer and before every deploy. Domains: free sslip.io names, no DNS setup needed: `clink.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub).
+Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no provider backups (DECISIONS.md); the database and fnn stores are backed up by `infra/backup.sh` on a timer and before every deploy. Domains: free sslip.io names, no DNS setup needed: `clink.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub). The main public address is `playclink.duckdns.org`, a free DuckDNS name pointing at the same IP (17 Dec). It was added by hand after setup: appended to the `server_name` of the port-80 block and the app's 443 block in `/etc/nginx/sites-available/gbam.conf`, and added to the app certificate with `certbot certonly --webroot -w /var/www/certbot --cert-name clink.45-32-179-191.sslip.io -d clink.45-32-179-191.sslip.io -d hub.45-32-179-191.sslip.io -d playclink.duckdns.org --expand`. The certbot timer renews all three names together.
 
 1. Clone the repo to `/opt/gbam`: `git clone https://github.com/Manuel-dev01/clink.git /opt/gbam`. `infra/deploy.sh` later updates it by fast-forwarding from GitHub.
 2. As root:
@@ -107,9 +107,9 @@ Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no provider back
    Other keys keep their example defaults: `PORT=8787`, `HOST=127.0.0.1`, `HUB_RPC=http://127.0.0.1:8227`, `CKB_RPC_URLS`, `CKB_RPC_SERVER`, `ONE_WAY=true`, `GRANT_CKB=162`, `CHANNEL_CKB=400`, `OPEN_CONCURRENCY=8`, `PAYOUT_CONCURRENCY=25`. Leave `APP_DIST` empty (nginx serves the app). TODO(owner): confirm the live `.env` matches (keys only, not values).
 7. `systemctl start gbam-server` (or `systemctl start gbam-hub gbam-server`; the server unit `Requires=gbam-hub`).
 8. Checks:
-   - `curl https://clink.45-32-179-191.sslip.io/api/health` → `{"hubOk":true,"hubError":"","hubPeers":<n>,"updatedAt":…}` (seen 2026-12-13 17:35 UTC: `hubOk: true`).
-   - `curl -I https://clink.45-32-179-191.sslip.io/` shows `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin` (seen 2026-12-13, `Server: nginx/1.24.0 (Ubuntu)`).
-   - `curl https://clink.45-32-179-191.sslip.io/api/config` → `hubAddr` is the `/dns4/…/wss/p2p/…` address, `grant` 16200000000, `channel` 40000000000, `oneWay` true.
+   - `curl https://playclink.duckdns.org/api/health` → `{"hubOk":true,"hubError":"","hubPeers":<n>,"updatedAt":…}` (seen 2026-12-13 17:35 UTC: `hubOk: true`).
+   - `curl -I https://playclink.duckdns.org/` shows `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin` (seen 2026-12-13, `Server: nginx/1.24.0 (Ubuntu)`).
+   - `curl https://playclink.duckdns.org/api/config` → `hubAddr` is the `/dns4/…/wss/p2p/…` address, `grant` 16200000000, `channel` 40000000000, `oneWay` true.
    - A plain HTTPS GET to the hub domain returns 502 (fnn isn't an HTTP server); browser nodes connect with a WebSocket upgrade.
    - Hub RPC not reachable from outside: `curl http://<vps-ip>:8227` must fail.
    - Logs: `journalctl -u gbam-hub -f`, `journalctl -u gbam-server -f`.

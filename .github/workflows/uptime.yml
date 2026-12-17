@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      SITE: https://clink.45-32-179-191.sslip.io
+      SITE: https://playclink.duckdns.org
     steps:
       - run: |
           set -euo pipefail

@@ -2,7 +2,7 @@
 
 How Clink! is built: the parts, how a show runs from join to cash-out, where data lives, and what we learned about Fiber along the way. Everything runs on CKB testnet.
 
-Versions are pinned: fnn v0.10.1 (tag commit `d9b6bbd`) and `@nervosnetwork/fiber-js` 0.10.1. Live deployment: https://clink.45-32-179-191.sslip.io (app) and `hub.45-32-179-191.sslip.io` (the hub's WebSocket address).
+Versions are pinned: fnn v0.10.1 (tag commit `d9b6bbd`) and `@nervosnetwork/fiber-js` 0.10.1. Live deployment: https://playclink.duckdns.org (app; the older https://clink.45-32-179-191.sslip.io serves the same site) and `hub.45-32-179-191.sslip.io` (the hub's WebSocket address).
 
 ## Contents
 

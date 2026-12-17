@@ -10,7 +10,7 @@ on:
 permissions: { contents: read }
 concurrency: { group: phones }
 env:
-  GBAM_APP: https://clink.45-32-179-191.sslip.io
+  GBAM_APP: https://playclink.duckdns.org
 jobs:
   iphone:
     if: inputs.which != 'android'
