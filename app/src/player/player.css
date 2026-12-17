@@ -28,6 +28,7 @@
 .gold { color: var(--gold); }
 .p-actions { margin-top: auto; padding: 20px 14px; display: flex; flex-direction: column; gap: 10px; }
 .p-actions .c-btn { justify-content: flex-start; }
+.p-actions .c-btn.two-line { justify-content: center; }
 .p-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .p-chips.pad { padding: 4px 20px 14px; }
 .p-label { font-size: 14px; font-weight: 600; }

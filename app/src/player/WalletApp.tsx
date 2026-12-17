@@ -9,6 +9,12 @@ import { envProblem, lsGet } from "./env";
 import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
 import { useWalletLock, useWalletNode, WALLET_SLOT } from "./useWallet";
 
+/** Whole-number-ish display for big balances: 201.99999226 → "202", 12.5 → "12.5". */
+const ckbRound = (shannons: number | string | bigint) => {
+  const v = Number(typeof shannons === "string" ? BigInt(shannons) : shannons) / 1e8;
+  return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+};
+
 export function WalletApp() {
   const problem = envProblem();
   const [exists, setExists] = useState<boolean | null>(null);
@@ -89,11 +95,25 @@ export function WalletApp() {
             <p className="p-body soft">Starting your wallet… (a few seconds)</p>
           ) : (
             <>
-              <div className="p-sub">In your prize channel</div>
-              <div className="serif p-balance-amt">{ch === undefined ? "…" : inChannel != null ? `${ckb(inChannel)} CKB` : "No open channel"}</div>
-              <div className="p-balance-meta">
-                <span>On-chain: {onchain == null ? "…" : `${ckb(onchain)} CKB`}</span>
-              </div>
+              {/* With a channel open, the headline is what's in it. After a cash-out (no channel), the money is at the
+                  address, so that becomes the headline: "No open channel" alone looked like the winnings had vanished. */}
+              {ch === undefined || inChannel != null ? (
+                <>
+                  <div className="p-sub">In your prize channel</div>
+                  <div className="serif p-balance-amt">{ch === undefined ? "…" : `${ckb(inChannel)} CKB`}</div>
+                  <div className="p-balance-meta">
+                    <span>At your address on-chain: {onchain == null ? "…" : `${ckbRound(onchain)} CKB`}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="p-sub">At your address on-chain</div>
+                  <div className="serif p-balance-amt">{onchain == null ? "…" : `${ckbRound(onchain)} CKB`}</div>
+                  <div className="p-balance-meta">
+                    <span>Includes any winnings you cashed out. No prize channel open right now.</span>
+                  </div>
+                </>
+              )}
               <div className="p-addr">
                 <span className="mono" title={w.wallet!.node.address}>
                   {w.wallet!.node.address.slice(0, 10)}…{w.wallet!.node.address.slice(-6)}

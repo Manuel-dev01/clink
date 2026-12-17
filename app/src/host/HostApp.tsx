@@ -206,6 +206,45 @@ function SubBar({ title, chip, tag, step }: { title: string; chip?: React.ReactN
   );
 }
 
+/** A number box that can be cleared and retyped: it keeps what is typed, reports valid numbers as they come,
+ *  and snaps to the allowed range when the box loses focus. (A plain controlled number input turns an empty box
+ *  into 0, so typing 6 after clearing gave "06".) */
+function NumInput({ value, onValue, min, max, decimals = false }: { value: number; onValue: (n: number) => void; min: number; max: number; decimals?: boolean }) {
+  const [text, setText] = useState(String(value));
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(String(value));
+  }, [value]);
+  const ok = decimals ? /^\d*\.?\d*$/ : /^\d*$/;
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  return (
+    <input
+      className="hc-input"
+      type="text"
+      inputMode={decimals ? "decimal" : "numeric"}
+      value={text}
+      onFocus={(e) => {
+        focused.current = true;
+        e.target.select();
+      }}
+      onChange={(e) => {
+        const t = e.target.value.trim();
+        if (!ok.test(t)) return;
+        setText(t);
+        const n = Number(t);
+        if (t !== "" && t !== "." && Number.isFinite(n) && n >= min && n <= max) onValue(n);
+      }}
+      onBlur={() => {
+        focused.current = false;
+        const n = Number(text);
+        const v = text === "" || text === "." || !Number.isFinite(n) ? value : clamp(n);
+        onValue(v);
+        setText(String(v));
+      }}
+    />
+  );
+}
+
 function Field({ label, hint, children, className = "" }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
     <label className={`hc-field ${className}`}>
@@ -345,15 +384,15 @@ function Create({ token, onCreated }: { token?: string; onCreated: (id: string, 
             </Field>
             <Field label="Prize per right answer" hint="Everyone who gets it right is paid this">
               <span className="hc-suffix">
-                <input className="hc-input" type="number" min={1} max={limits.maxPrizeCkb} value={prize} onChange={(e) => setPrize(Number(e.target.value))} />
+                <NumInput value={prize} onValue={setPrize} min={1} max={limits.maxPrizeCkb} decimals />
                 <span aria-hidden>CKB</span>
               </span>
             </Field>
             <Field label="Seconds per question">
-              <input className="hc-input" type="number" min={5} max={60} value={secs} onChange={(e) => setSecs(Number(e.target.value))} />
+              <NumInput value={secs} onValue={setSecs} min={5} max={60} />
             </Field>
             <Field label="Player cap" hint={token ? undefined : `Up to ${limits.maxPlayers} on testnet`}>
-              <input className="hc-input" type="number" min={1} max={limits.maxPlayers} value={maxPlayers} onChange={(e) => setMax(Number(e.target.value))} />
+              <NumInput value={maxPlayers} onValue={setMax} min={1} max={limits.maxPlayers} />
             </Field>
             <Field label="Scheduled start (optional, your local time)" hint={SCHEDULE_NOTE} className="hc-span">
               <input className="hc-input" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
