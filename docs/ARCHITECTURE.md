@@ -117,7 +117,7 @@ Code for each step:
 | Cash-out | `app/src/player/node.ts` (`cashOut`); server notices the closed channel in `server/src/onboarding.ts` (`channelGone`) |
 | Proof data | `server/src/main.ts` (route `/api/shows/:id/proof`), `server/src/show.ts` (`proofData`), `app/src/proof/ProofApp.tsx` |
 
-Onboarding stages (`players.stage`): `new → grant_queued → granting → open_queued → opening → ready` or `failed` (comment at the top of `server/src/onboarding.ts`). Returning players with a ready channel skip grant and open; players with ≥ 162 CKB on-chain skip the grant (`onboard`).
+Onboarding stages (`players.stage`): `new → grant_queued → granting → open_queued → opening → ready` or `failed` (comment at the top of `server/src/onboarding.ts`). Returning players with a ready channel skip grant and open; players with ≥ 162 CKB on-chain skip the grant (`onboard`). A hello while the player's channel is closing (cash-out) changes nothing until the close is recorded, and a hello to an ended show onboards only a player who still has a prize waiting. If the wait for a grant tx fails after it was sent, the players stay `granting` and the tx is watched for up to 15 min (`confirmGrantLater`); a later wave checks the balance of anyone granted before, so a grant is never sent twice.
 
 ## 4. Finding 1: the reserve grant
 
