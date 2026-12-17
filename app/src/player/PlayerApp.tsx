@@ -12,6 +12,7 @@ import { ArrowIcon, Avatar, CheckIcon, CrossIcon, LockIcon, RetryIcon, Shape, Wa
 import { payoutFx, unlockFx } from "../lib/fx";
 import { useWalletLock, useWalletNode } from "./useWallet";
 import { fmtCountdown, sayCountdown, untilStart, useTicker } from "../lib/countdown";
+import { makeSoloDriver, soloKey } from "./solo";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 interface PayoutMsg {
@@ -60,6 +61,8 @@ export function PlayerApp({ showId }: { showId: string }) {
   const [roomCheer, setRoomCheer] = useState<(Person & { id: number }) | null>(null);
   const live = useRef<Live | null>(null);
   const preInvoice = useRef<{ q: number; invoice: string } | null>(null);
+  /** The last tap not yet confirmed by the server (resent after a reconnect). */
+  const tap = useRef<{ q: number; choice: number; invoice?: string } | null>(null);
   const clock = useServerClock(state?.serverTime);
 
   // Once the node is up: tidy stale opens, then the live connection (hello is re-sent on every reconnect).
@@ -97,6 +100,30 @@ export function PlayerApp({ showId }: { showId: string }) {
   useEffect(() => {
     if (w.hubStuck) live.current?.send({ t: "hub_link", up: false, stuck: true });
   }, [w.hubStuck]);
+
+  // "Try it alone": this browser opened a 1-seat room, so this page also plays the host (solo.ts).
+  const showNow = state?.show;
+  const solo = useMemo(() => soloKey(showId, showNow), [showId, showNow?.maxPlayers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const driver = useMemo(() => (solo ? makeSoloDriver(showId, solo) : null), [showId, solo]);
+  const [, soloTick] = useState(0);
+  useEffect(() => {
+    if (!driver) return;
+    const id = setInterval(() => soloTick((n) => n + 1), 1000); // re-check timers between state messages
+    return () => clearInterval(id);
+  }, [driver]);
+  useEffect(() => {
+    if (!driver || !showNow) return;
+    const cq = showNow.currentQ;
+    const rv = state?.reveal;
+    driver(showNow, {
+      ready: stage.stage === "ready",
+      visible: document.visibilityState !== "hidden",
+      linked: w.hubLink === "up",
+      answered: answers[cq] != null,
+      payout: payouts[cq]?.status,
+      wonCurrent: rv && rv.q === cq ? answers[cq] === rv.answer : null,
+    });
+  });
 
   // Keep the screen awake during the show; a backgrounded tab pauses the node.
   useEffect(() => {
@@ -137,13 +164,22 @@ export function PlayerApp({ showId }: { showId: string }) {
         prepareInvoice(m.q, m.prize);
         buzz(30);
         break;
-      case "my_answers":
-        setAnswers(Object.fromEntries((m.answers as { q: number; choice: number }[]).map((a) => [a.q, a.choice])));
+      case "my_answers": {
+        const got = m.answers as { q: number; choice: number }[];
+        setAnswers(Object.fromEntries(got.map((a) => [a.q, a.choice])));
         setAnswersKnown(true);
+        // A tap made while the connection was down never arrived: send it again now (the server
+        // takes one answer per question, and refuses it if the question has closed).
+        const t = tap.current;
+        if (t && !got.some((a) => a.q === t.q)) live.current?.send({ t: "answer", ...t });
+        else tap.current = null;
+        if (!t || got.some((a) => a.q === t.q)) setPending(null);
         break;
+      }
       case "answer_ok":
         setAnswers((a) => ({ ...a, [m.q]: m.choice }));
         setPending(null);
+        tap.current = null;
         break;
       case "payout": {
         const po = m as unknown as PayoutMsg;
@@ -192,6 +228,7 @@ export function PlayerApp({ showId }: { showId: string }) {
           break;
         }
         setPending(null);
+        if (m.ref === "answer") tap.current = null;
         if (m.ref === "hello" && FATAL_HELLO.test(m.error)) {
           lsSet(joinedKey(showId), null);
           live.current?.close();
@@ -237,6 +274,7 @@ export function PlayerApp({ showId }: { showId: string }) {
         /* answer anyway; the server asks for an invoice when it pays */
       }
     }
+    tap.current = { q, choice, invoice };
     live.current?.send({ t: "answer", q, choice, invoice });
   }
 
@@ -369,7 +407,7 @@ export function PlayerApp({ showId }: { showId: string }) {
       {w.boot === "up" && live_ && <HubLine hubLink={w.hubLink} hubOk={show?.hubOk} />}
 
       {(!show || show.phase === "lobby") && (
-        <Lobby show={show} me={meName} myKey={me?.k} roster={state?.roster} clock={clock} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
+        <Lobby solo={!!solo} show={show} me={meName} myKey={me?.k} roster={state?.roster} clock={clock} ready={ready} boot={w.boot} stage={stage} cfg={cfg} onRetry={retryOnboarding} />
       )}
 
       {show && q && (show.phase === "question" || show.phase === "locked" || show.phase === "reveal") && (
@@ -588,6 +626,7 @@ function CoinPile({ people, anon = 0, size = 40, overlap = false, me, myKey }: {
 }
 
 function Lobby(p: {
+  solo?: boolean;
   show: StateMsg["show"] | undefined;
   me: string;
   myKey?: string;
@@ -627,7 +666,13 @@ function Lobby(p: {
           Why does this take a minute?
         </button>
         <div className="p-actions">
-          <p className="p-body soft">{show ? "Stay on this page: it becomes the lobby. Anything you win is paid the moment this finishes." : "Connecting to the show…"}</p>
+          <p className="p-body soft">
+            {!show
+              ? "Connecting to the show…"
+              : p.solo
+                ? "Stay on this page. Your solo round starts by itself when this finishes: 3 questions, 10 test CKB for each right answer, then you can cash out."
+                : "Stay on this page: it becomes the lobby. Anything you win is paid the moment this finishes."}
+          </p>
         </div>
         {why && <WhySheet onClose={() => setWhy(false)} />}
       </section>
@@ -902,8 +947,9 @@ function Reveal(p: {
     line = `The payment's outcome is unknown${po.reason ? ` (${po.reason})` : ""}. It's listed on the proof page.`;
   } else if (po.status === "waiting") {
     kind = "held";
-    line =
-      po.attempts > 0
+    line = po.reason?.startsWith("prize channel full")
+      ? "Your prize channel is full. Cash out at the end, then open this show's link again: it's paid into your new channel."
+      : po.attempts > 0
         ? "The first try failed. It's retried as soon as your wallet is reachable."
         : p.ready
           ? "Paid as soon as your wallet is reachable: keep this tab open and in front."

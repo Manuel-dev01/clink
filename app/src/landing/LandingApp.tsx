@@ -5,6 +5,8 @@ import { clink, unlockFx } from "../lib/fx";
 
 const REPO = "https://github.com/Manuel-dev01/clink";
 const PROOF_DOC = `${REPO}/blob/main/docs/ARCHITECTURE.md#9-trust-model-testnet`;
+/** A finished test show (played by labelled bots): answer key check, every payout, on-chain links. */
+const SAMPLE_PROOF = "/proof/979a6c9e";
 
 /** Accepts a show link (…/s/<id>, …/screen/<id>, …/proof/<id>) or a bare show code. */
 function parseShowId(raw: string): string | null {
@@ -190,7 +192,7 @@ export function LandingApp() {
                 nothing to install.
               </p>
               <Ctas onJoin={openJoin} />
-              <p className="lp-hero-hint">Move your cursor through the crowd.</p>
+              <p className="lp-hero-hint">Move your cursor through the crowd. (Sample names.)</p>
             </div>
           </div>
         </section>
@@ -393,14 +395,40 @@ export function LandingApp() {
 }
 
 function Ctas({ onJoin }: { onJoin: () => void }) {
+  const [solo, setSolo] = useState<"" | "opening" | string>("");
+  const trySolo = async () => {
+    unlockFx();
+    setSolo("opening");
+    try {
+      // Loaded on click only: the landing page itself stays free of app code.
+      const { openSoloRoom } = await import("../player/solo");
+      location.assign(`/s/${await openSoloRoom()}`);
+    } catch (e) {
+      setSolo((e as Error).message || "Couldn't open a solo round. Try again in a minute.");
+    }
+  };
   return (
-    <div className="lp-ctas">
-      <button type="button" className="c-btn lp-btn" onClick={onJoin}>
-        Join a show <ArrowIcon size={18} />
-      </button>
-      <a className="c-btn ghost lp-btn lp-btn-ghost" href="/host">
-        Host a show
-      </a>
+    <div className="lp-cta-wrap">
+      <div className="lp-ctas">
+        <button type="button" className="c-btn lp-btn" onClick={onJoin}>
+          Join a show <ArrowIcon size={18} />
+        </button>
+        <a className="c-btn ghost lp-btn lp-btn-ghost" href="/host">
+          Host a show
+        </a>
+      </div>
+      <p className="lp-solo">
+        On your own?{" "}
+        <button type="button" className="lp-solo-btn" onClick={trySolo} disabled={solo === "opening"}>
+          {solo === "opening" ? "Opening your round…" : "Play a 3-question round alone"}
+        </button>{" "}
+        (about 3 minutes, test coins) or <a href={SAMPLE_PROOF}>see a finished show</a>.
+      </p>
+      {solo && solo !== "opening" && (
+        <p className="lp-solo-err" role="alert">
+          {solo}
+        </p>
+      )}
     </div>
   );
 }

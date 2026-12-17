@@ -15,7 +15,7 @@
 import { config } from "./config.ts";
 import { db, now, tx } from "./db.ts";
 import { logEvent } from "./events.ts";
-import { hub, toHex, RpcError, type Payment } from "./hub.ts";
+import { fromHex, hub, toHex, RpcError, type Payment } from "./hub.ts";
 import { hubState, readyChannel } from "./hubState.ts";
 import { notify, registry } from "./notify.ts";
 
@@ -111,7 +111,11 @@ function tick() {
   // waiting → queued / awaiting_invoice once the channel is ready, the player's node is connected
   // and their page is not hidden (see canReceive)
   for (const p of db.prepare("SELECT * FROM payouts WHERE status = 'waiting'").all() as unknown as PayoutRow[]) {
-    if (!canReceive(p.pubkey)) continue;
+    if (!canReceive(p.pubkey, p.amount)) {
+      markFull(p);
+      continue;
+    }
+    if (p.reason === CHANNEL_FULL) update(p.id, { reason: null });
     if (p.next_method === "fresh_invoice") requestInvoice(p);
     else publish(update(p.id, { status: "queued" }));
   }
@@ -133,8 +137,9 @@ function tick() {
     // A player whose node is offline (tab closed, phone asleep, hub restarting) can't receive:
     // sending now would only burn one of the three attempts (and the answer's own invoice).
     // Wait for the node to reconnect instead; the waiting loop above re-queues it.
-    if (!canReceive(p.pubkey)) {
+    if (!canReceive(p.pubkey, p.amount)) {
       publish(update(p.id, { status: "waiting" }));
+      markFull(getPayout(p.id));
       continue;
     }
     slots--;
@@ -162,8 +167,23 @@ export function resendInvoiceRequests(pubkey: string) {
  * with a tab killed mid-payout and with the hub link cut at the reveal, PAYMENTS.md). So: a ready
  * channel, the node connected, and the page not reported hidden (a locked phone may freeze it).
  */
-function canReceive(pubkey: string) {
-  return !!readyChannel(pubkey) && hubState.peers.has(pubkey) && !registry.isHidden(pubkey) && !registry.isUnlinked(pubkey);
+export const CHANNEL_FULL = "prize channel full: cash out, then come back to receive it";
+
+/** The hub's side of the player's channel can still carry `amount` (prizes already in flight count as spent). */
+function hasRoom(pubkey: string, amount: number) {
+  const ch = readyChannel(pubkey);
+  return !!ch && fromHex(ch.local_balance) - fromHex(ch.offered_tlc_balance) >= amount;
+}
+
+/** A channel that can't carry this prize would refuse all three attempts: the prize waits for a new channel, and the player is told why (once). */
+function markFull(p: PayoutRow) {
+  if (p.reason === CHANNEL_FULL || !readyChannel(p.pubkey) || hasRoom(p.pubkey, p.amount)) return;
+  logEvent(p.show_id, "payout_channel_full", { payoutId: p.id, pubkey: p.pubkey, q: p.q, amount: p.amount });
+  publish(update(p.id, { reason: CHANNEL_FULL }));
+}
+
+function canReceive(pubkey: string, amount: number) {
+  return !!readyChannel(pubkey) && hasRoom(pubkey, amount) && hubState.peers.has(pubkey) && !registry.isHidden(pubkey) && !registry.isUnlinked(pubkey);
 }
 
 function requestInvoice(p: PayoutRow) {

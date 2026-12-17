@@ -7,7 +7,7 @@ const { db } = await import("./db.ts");
 const { config } = await import("./config.ts");
 const { hub, RpcError } = await import("./hub.ts");
 const { hubState } = await import("./hubState.ts");
-const { getPlayer, openTick } = await import("./onboarding.ts");
+const { getPlayer, openTick, upsertPlayer } = await import("./onboarding.ts");
 
 let PK = ""; // a new player per test
 let n = 0;
@@ -94,4 +94,13 @@ test("after our side fails, the next open waits a few seconds", async () => {
   mock.timers.tick(5_001);
   openTick();
   assert.equal(opens, 2);
+});
+
+test("a hello with someone else's pubkey and another address changes nothing, not even the name", () => {
+  const pk = "03" + "7".repeat(64);
+  upsertPlayer(pk, "ckt1qowner", "Ada", "ua");
+  assert.throws(() => upsertPlayer(pk, "ckt1qother", "HACKED", "ua"), /address does not match/);
+  assert.equal(getPlayer(pk)!.name, "Ada");
+  upsertPlayer(pk, "ckt1qowner", "Ada B", "ua"); // the owner can still rename
+  assert.equal(getPlayer(pk)!.name, "Ada B");
 });

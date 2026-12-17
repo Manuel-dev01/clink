@@ -275,3 +275,11 @@
   .lp-nav, .lp-faq summary::after { transition: none; }
 }
 @keyframes lpBubbleFade { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
+
+/* "Try it alone" line under the main buttons */
+.lp-cta-wrap { display: flex; flex-direction: column; gap: 12px; }
+.lp-solo { margin: 0; font-size: 15px; line-height: 1.5; color: var(--soft); }
+.lp-solo a, .lp-solo-btn { color: var(--gold-soft); text-decoration: underline; text-underline-offset: 3px; }
+.lp-solo-btn { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.lp-solo-btn:disabled { cursor: progress; opacity: .7; }
+.lp-solo-err { margin: 0; font-size: 14px; color: #ffb4a8; }

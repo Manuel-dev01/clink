@@ -71,6 +71,7 @@ export function checkRoom(input: RoomInput) {
 }
 
 const recent = new Map<string, number[]>(); // ip → creation times in the last hour
+const openBy = new Map<string, string[]>(); // ip → its rooms (pruned to the open ones). Kept in memory: a restart forgets it.
 
 export function createRoom(input: RoomInput, ip: string): { show: ShowRow; hostKey: string } {
   const L = config.rooms;
@@ -84,11 +85,17 @@ export function createRoom(input: RoomInput, ip: string): { show: ShowRow; hostK
   for (const [k, v] of recent) if (v.every((x) => x <= t - HOUR)) recent.delete(k);
   const mine = (recent.get(ip) ?? []).filter((x) => x > t - HOUR);
   if (mine.length >= L.perIpHour) throw new ShowError("You've opened several rooms in the last hour. Try again later.");
+  const stillOpen = (openBy.get(ip) ?? []).filter((id) => {
+    const s = db.prepare("SELECT status FROM shows WHERE id = ?").get(id) as { status: string } | undefined;
+    return s?.status === "lobby" || s?.status === "running";
+  });
+  if (stillOpen.length >= L.maxOpenPerIp) throw new ShowError(`You already have ${stillOpen.length} rooms open. Run or end one first.`);
 
   const show = createShow(checked);
   const hostKey = randomBytes(24).toString("base64url");
   db.prepare("UPDATE shows SET host_key_hash = ? WHERE id = ?").run(sha256(hostKey).toString("hex"), show.id);
   recent.set(ip, [...mine, t]);
+  openBy.set(ip, [...stillOpen, show.id]);
   return { show: { ...show, host_key_hash: sha256(hostKey).toString("hex") }, hostKey };
 }
 
@@ -99,9 +106,11 @@ export function closeAbandonedRooms(t = now()): string[] {
     .prepare(
       `SELECT id FROM shows WHERE host_key_hash IS NOT NULL AND (
          (status = 'lobby' AND MIN(MAX(created_at, COALESCE(starts_at, 0)), created_at + ?) < ?)
-         OR (status = 'running' AND COALESCE(q_deadline, started_at) < ?))`,
+         OR (status = 'running' AND COALESCE(q_deadline, started_at) < ?)
+         OR (status = 'lobby' AND created_at < ? AND (max_players = 1
+              OR (starts_at IS NULL AND NOT EXISTS (SELECT 1 FROM show_players sp WHERE sp.show_id = shows.id)))))`,
     )
-    .all(L.maxAheadHours * HOUR, t - L.lobbyHours * HOUR, t - L.stalledMins * 60_000) as { id: string }[];
+    .all(L.maxAheadHours * HOUR, t - L.lobbyHours * HOUR, t - L.stalledMins * 60_000, t - L.emptyLobbyMins * 60_000) as { id: string }[];
   for (const r of rows) end(r.id);
   return rows.map((r) => r.id);
 }

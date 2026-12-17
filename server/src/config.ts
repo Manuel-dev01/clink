@@ -64,13 +64,17 @@ export const config = {
     maxPrizeCkb: Number(env("ROOM_MAX_PRIZE_CKB", "10")),
     maxPlayers: Number(env("ROOM_MAX_PLAYERS", "20")),
     /** Public rooms in the lobby or running at once, and created per day. */
-    maxOpen: Number(env("ROOM_MAX_OPEN", "4")),
+    maxOpen: Number(env("ROOM_MAX_OPEN", "8")),
+    /** Open rooms one address may hold at once. */
+    maxOpenPerIp: Number(env("ROOM_MAX_OPEN_PER_IP", "2")),
     maxPerDay: Number(env("ROOM_MAX_PER_DAY", "40")),
     perIpHour: Number(env("ROOM_PER_IP_HOUR", "5")),
     maxAheadHours: Number(env("ROOM_MAX_AHEAD_HOURS", "12")),
     /** Close a room not started this long after creation (or its scheduled start), or stuck on a question. */
     lobbyHours: Number(env("ROOM_LOBBY_HOURS", "2")),
     stalledMins: Number(env("ROOM_STALLED_MINS", "30")),
+    /** Close sooner: a lobby nobody has joined and with no scheduled start, or a one-seat (solo) room not started. */
+    emptyLobbyMins: Number(env("ROOM_EMPTY_LOBBY_MINS", "30")),
   },
 };
 export const SHANNONS_PER_CKB = CKB;

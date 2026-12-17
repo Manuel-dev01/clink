@@ -59,6 +59,9 @@ export function channelStatusMsg(p: PlayerRow) {
 
 /** Create or refresh the player's row. Must run before the player joins a show (foreign key). */
 export function upsertPlayer(pubkey: string, address: string, name: string, userAgent: string | undefined) {
+  // Check first: a hello with someone else's pubkey must not even change their name.
+  const before = getPlayer(pubkey);
+  if (before && before.address !== address) throw new Error("address does not match this node's earlier address");
   const t = now();
   db.prepare(
     `INSERT INTO players (pubkey, address, name, first_seen, last_seen, user_agent) VALUES (?, ?, ?, ?, ?, ?)
