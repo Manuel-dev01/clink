@@ -104,3 +104,25 @@ test("a hello with someone else's pubkey and another address changes nothing, no
   upsertPlayer(pk, "ckt1qowner", "Ada B", "ua"); // the owner can still rename
   assert.equal(getPlayer(pk)!.name, "Ada B");
 });
+
+test("one address can start only so many new wallets an hour; loopback is never limited", async () => {
+  const { allowNewWallet } = await import("./onboarding.ts");
+  const max = config.rooms.newWalletsPerIpHour;
+  const t = 1_000_000_000;
+  for (let i = 0; i < max; i++) assert.equal(allowNewWallet("203.0.113.9", t + i), true);
+  assert.equal(allowNewWallet("203.0.113.9", t + max), false);
+  assert.equal(allowNewWallet("203.0.113.10", t + max), true, "another address is not affected");
+  assert.equal(allowNewWallet("203.0.113.9", t + 3600_001), true, "an hour later it may again");
+  for (let i = 0; i < max + 5; i++) assert.equal(allowNewWallet("127.0.0.1", t), true);
+  assert.equal(allowNewWallet("::1", t), true);
+});
+
+test("grants go only to wallets whose node the hub can see", async () => {
+  const pk = "03" + "8".repeat(64);
+  upsertPlayer(pk, "ckt1qghost", "ghost", "ua");
+  db.prepare("UPDATE players SET stage = 'grant_queued' WHERE pubkey = ?").run(pk);
+  hubState.peers.delete(pk);
+  const { grantWaveForTest } = await import("./onboarding.ts");
+  await grantWaveForTest();
+  assert.equal(getPlayer(pk)!.stage, "grant_queued", "no grant for a node the hub has never seen");
+});

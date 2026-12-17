@@ -15,7 +15,7 @@ Context: `PROJECT_DETAILS.md` ("Roadmap after the hackathon"), docs/LIVE-VS-MOCK
 For each item: TODO(owner) — why, what it depends on, rough order.
 
 - TODO(owner): mainnet with stablecoins.
-- TODO(owner): async daily quiz with Hosted LSP (receive while the player is offline; today a closed tab means the payout waits or is abandoned, docs/PAYMENTS.md).
+- TODO(owner): async daily quiz with Hosted LSP (receive while the player is offline; today a prize for a closed page waits until the page is back, docs/PAYMENTS.md).
 - TODO(owner): adaptor-signature reveals (remove trust in the host's grading).
 - TODO(owner): native mobile (FFI) or Telegram Mini App.
 - TODO(owner): sybil controls.

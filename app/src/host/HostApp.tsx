@@ -402,7 +402,7 @@ function Create({ token, onCreated }: { token?: string; onCreated: (id: string, 
           <div className="hc-rule" />
           <div className="hc-k">The answer key</div>
           <p className="hc-p">
-            Creating the show publishes a commitment to the answer key: sha256(questions + answers + secret salt). The salt and key are revealed when the show ends, and the proof page checks them.
+            Creating the show publishes a fingerprint of your answers, sealed so nobody can read them. When the show ends the answers are revealed, and anyone can check on the proof page that they weren't changed.
           </p>
           <div className="hc-side-foot">
             <button className="c-btn hc-wide" onClick={create} disabled={busy || !limits.enabled}>
@@ -610,7 +610,7 @@ function Control({ id, token, hostUrl }: { id: string; token: string; hostUrl?: 
               <div className="hc-invite">
                 <div className="hc-k">Invite players</div>
                 <div className="hc-url" data-host="join-url">{joinUrl}</div>
-                <p className="hc-small hc-mute">Ask them to open it about 10 minutes early. Setup takes a few minutes the first time.</p>
+                <p className="hc-small hc-mute">Ask them to open it a few minutes before you start: the first time, setting up a player's wallet takes about a minute or two.</p>
                 <div className="hc-actions">
                   <CopyButton text={joinUrl} label="Copy player link" />
                 </div>
@@ -662,20 +662,20 @@ function ReadyCheck({ s, now }: { s: ShowState; now: number }) {
     <>
       <h2 className="hc-h serif">Ready check</h2>
       <div className="hc-checks">
-        <Check ok title={`${s.total} ${s.total === 1 ? "question" : "questions"}, answer key committed`} aside={<span className="mono">{short(s.commitment, 4)}</span>}>
-          <span className="mono hc-break">commitment {s.commitment}</span>
+        <Check ok title={`${s.total} ${s.total === 1 ? "question" : "questions"}, answers sealed`} aside={<span className="mono">{short(s.commitment, 4)}</span>}>
+          <span className="mono hc-break">fingerprint {s.commitment}</span>
         </Check>
         {e?.tranches > 0 ? (
           <Check ok={e.locked} warn title={e.locked ? `Prize pool locked · ${ckb(held)} CKB` : held > 0 ? `Prize pool locking · ${ckb(held)} / ${ckb(e.total)} CKB` : "Prize pool not funded yet"}>
-            Sponsor escrow: {e.tranches} tranches, {ckb(e.total)} CKB · held {ckb(e.held)} ({e.heldCount}/{e.tranches}) · settled {ckb(e.settled)} · refunded {ckb(e.refunded)}. Ending the show settles the
-            tranches of questions that paid out and cancels the rest.
+            Prize pool: {ckb(e.total)} CKB in {e.tranches} parts, one per question · locked {ckb(e.held)} ({e.heldCount}/{e.tranches}) · paid out {ckb(e.settled)} · returned {ckb(e.refunded)}. When the show
+            ends, the parts for questions that paid someone go to the prizes and the rest go back to the sponsor.
           </Check>
         ) : (
-          <Check ok={false} warn title="No sponsor escrow">
+          <Check ok={false} warn title="No prize pool locked">
             No hold invoices for this show.
           </Check>
         )}
-        <Check ok={s.hubOk} title={s.hubOk ? "Payment hub reachable" : "Payment hub unreachable"} />
+        <Check ok={s.hubOk} title={s.hubOk ? "Payment server online" : "Payment server offline"} />
         {s.startsAt != null && (
           <Check ok={left != null} warn title={left != null ? `Starts in ${fmtCountdown(left)}` : "Scheduled start has passed: start when you're ready"} aside={<span>{localTime(s.startsAt)}</span>}>
             {SCHEDULE_NOTE}
@@ -851,7 +851,7 @@ function Wrap({ s, stats }: { s: ShowState; stats: Stats | null }) {
       )}
       <div className="hc-checks">
         <Check ok title="Answer key revealed" aside={<span className="mono">{short(s.commitment, 4)}</span>}>
-          The proof page checks it against the commitment published when the show was created.
+          The proof page checks them against the fingerprint published when the show was created.
         </Check>
         {stats && (
           <Check ok={notPaid === 0} warn title={notPaid === 0 ? "Every payout confirmed" : `${notPaid} of ${stats.payouts.total} payouts not confirmed`}>
@@ -862,7 +862,7 @@ function Wrap({ s, stats }: { s: ShowState; stats: Stats | null }) {
         )}
         {e?.tranches > 0 && (
           <Check ok={e.held === 0} warn title={`Escrow: ${ckb(e.settled)} CKB settled · ${ckb(e.refunded)} CKB refunded`}>
-            {e.tranches} tranches, {ckb(e.total)} CKB · held {ckb(e.held)} ({e.heldCount}/{e.tranches}). Ending the show settles the tranches of questions that paid out and cancels the rest.
+            {ckb(e.total)} CKB in {e.tranches} parts · locked {ckb(e.held)} ({e.heldCount}/{e.tranches}). Ending the show pays out the parts for questions that paid someone and returns the rest.
           </Check>
         )}
       </div>
@@ -877,10 +877,10 @@ function Metrics({ stats }: { stats: Stats }) {
       <div className="hc-stats">
         <Stat k="Joined" v={stats.joins} />
         <Stat k="Reached Ready" v={`${stats.reachedReady} (${pct(stats.readyShare)})`} />
-        <Stat k="Time to Ready p50/p95" v={`${ms(stats.timeToReadyMs.p50)} / ${ms(stats.timeToReadyMs.p95)}`} />
+        <Stat k="Setup time, typical / slowest 5%" v={`${ms(stats.timeToReadyMs.p50)} / ${ms(stats.timeToReadyMs.p95)}`} />
         <Stat k="Payouts" v={`${stats.payouts.byStatus.success ?? 0}/${stats.payouts.total} (${pct(stats.payouts.successRate)})`} />
-        <Stat k="Payout latency p50/p95" v={`${ms(stats.payouts.latencyMs.p50)} / ${ms(stats.payouts.latencyMs.p95)}`} />
-        <Stat k="Retried / keysend" v={`${stats.payouts.retried} / ${stats.payouts.keysend}`} />
+        <Stat k="Payout time, typical / slowest 5%" v={`${ms(stats.payouts.latencyMs.p50)} / ${ms(stats.payouts.latencyMs.p95)}`} />
+        <Stat k="Payouts retried / sent without receipt" v={`${stats.payouts.retried} / ${stats.payouts.keysend}`} />
         <Stat k="Cashed out" v={stats.cashedOut} />
       </div>
       <p className="hc-small hc-mute">
@@ -903,7 +903,7 @@ function Payouts({ stats, feed }: { stats: Stats | null; feed: FeedItem[] }) {
           </div>
           <div>
             <div className="hc-pay-v tnum">{ms(stats.payouts.latencyMs.p95)}</div>
-            <div className="hc-pay-k">p95</div>
+            <div className="hc-pay-k">slowest 5%</div>
           </div>
           <div>
             <div className="hc-pay-v tnum">

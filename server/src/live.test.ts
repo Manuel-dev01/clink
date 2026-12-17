@@ -254,3 +254,15 @@ test("room limits: per address, and rooms open at once", () => {
   db.prepare("UPDATE shows SET starts_at = ? WHERE id = ?").run(cap + 3600_000, ids[0]);
   assert.deepEqual(closeAbandonedRooms(cap), [ids[0]]);
 });
+
+test("ending a show on a locked question reveals it first, so its right answers are paid", async () => {
+  const { finish, start } = await import("./show.ts");
+  const s = createShow({ title: "end early", questions: QS, prizeCkb: 1, maxPlayers: 5 });
+  addPlayer(s.id, 901, "Early");
+  start(s.id);
+  db.prepare("INSERT INTO answers (show_id, q, pubkey, choice, received_at) VALUES (?, 0, ?, 0, ?)").run(s.id, pk(901), Date.now());
+  await finish(s.id);
+  assert.equal(getShow(s.id)!.status, "ended");
+  const paid = db.prepare("SELECT pubkey FROM payouts WHERE show_id = ? AND q = 0").all(s.id) as { pubkey: string }[];
+  assert.deepEqual(paid.map((p) => p.pubkey), [pk(901)]);
+});

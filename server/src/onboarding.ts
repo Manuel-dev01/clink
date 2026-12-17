@@ -57,6 +57,21 @@ export function channelStatusMsg(p: PlayerRow) {
   };
 }
 
+const newWallets = new Map<string, number[]>(); // ip → times it brought a new wallet, last hour
+
+/**
+ * May this address start one more new wallet? Each one costs a 162 CKB grant and a 400 CKB channel.
+ * Loopback means the real address is unknown (a proxy that doesn't pass it on): never block on that.
+ * Set high enough for a room of people on one Wi-Fi.
+ */
+export function allowNewWallet(ip: string | undefined, t = now()) {
+  if (!ip || /^(127\.|::1$|::ffff:127\.)/.test(ip)) return true;
+  const recent = (newWallets.get(ip) ?? []).filter((x) => x > t - 3600_000);
+  if (recent.length >= config.rooms.newWalletsPerIpHour) return false;
+  newWallets.set(ip, [...recent, t]);
+  return true;
+}
+
 /** Create or refresh the player's row. Must run before the player joins a show (foreign key). */
 export function upsertPlayer(pubkey: string, address: string, name: string, userAgent: string | undefined) {
   // Check first: a hello with someone else's pubkey must not even change their name.
@@ -121,9 +136,14 @@ function markReady(p: PlayerRow, channelId: string, outpoint: string | null) {
 // ---------------------------------------------------------------- grant batcher
 
 let granting = false;
+export const grantWaveForTest = () => grantWave();
 async function grantWave() {
   if (granting) return;
-  const batch = db.prepare("SELECT * FROM players WHERE stage = 'grant_queued' ORDER BY last_seen LIMIT 60").all() as unknown as PlayerRow[];
+  // Only wallets whose node the hub can see: a script that sends hellos without running a node
+  // gets nothing. A real page links to the hub as it starts, so it waits at most a wave or two.
+  const batch = (db.prepare("SELECT * FROM players WHERE stage = 'grant_queued' ORDER BY last_seen").all() as unknown as PlayerRow[])
+    .filter((p) => hubState.peers.has(p.pubkey))
+    .slice(0, 60);
   if (!batch.length) return;
   granting = true;
   const sentAt = now();

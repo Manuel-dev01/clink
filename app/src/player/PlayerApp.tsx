@@ -299,8 +299,18 @@ export function PlayerApp({ showId }: { showId: string }) {
 
   // Before joining: the show's public state, for the prize-pool badge on the join card.
   const [preview, setPreview] = useState<StateMsg | null>(null);
+  // Say "ended" or "no such show" before the join form, not after the wallet has downloaded and started.
+  const [preFatal, setPreFatal] = useState("");
   useEffect(() => {
-    if (!joined) getJson<StateMsg>(`/api/shows/${showId}`).then(setPreview).catch(() => {});
+    if (joined) return;
+    getJson<StateMsg>(`/api/shows/${showId}`)
+      .then((s) => {
+        setPreview(s);
+        if (s.show.status === "ended" || s.show.status === "settled") setPreFatal("show has ended");
+      })
+      .catch((e) => {
+        if (/no such show|not found/i.test((e as Error).message)) setPreFatal("there's no show with this code");
+      });
   }, [joined, showId]);
 
   // ------------------------------------------------------------------ render
@@ -308,6 +318,7 @@ export function PlayerApp({ showId }: { showId: string }) {
   if (problem) return <Unsupported problem={problem} />;
   if (lock === "busy") return <BusyTab />;
 
+  if (!fatal && preFatal && !joined) return <Fatal error={preFatal} showId={showId} title={preview?.show.title} />;
   if (fatal) return <Fatal error={fatal} showId={showId} maxPlayers={preview?.show.maxPlayers} title={preview?.show.title} />;
 
   if (!joined) {
@@ -351,7 +362,7 @@ export function PlayerApp({ showId }: { showId: string }) {
               </p>
             )}
           </div>
-          {isIOS() && <p className="p-status warn">{IOS_NOTE}</p>}
+          {isIOS() && <p className="p-status">{IOS_NOTE}</p>}
           <div className="p-join-form">
             <label className="p-label" htmlFor="p-name">
               Your name

@@ -13,7 +13,7 @@ export function isInAppBrowser(): boolean {
 }
 
 export const IOS_NOTE =
-  "iPhone and iPad aren't supported yet: the in-browser Fiber wallet has not been made to work in iOS browsers (all of them use Safari's engine). Please play on an Android phone or a computer.";
+  "iPhone is new here: it has passed our tests in Apple's iPhone simulator, not yet on a real iPhone. Keep Safari open and in front during the show. If setup stalls, an Android phone or a computer is the safe choice.";
 
 export interface EnvProblem {
   title: string;
@@ -23,7 +23,11 @@ export interface EnvProblem {
 export function envProblem(): EnvProblem | null {
   const isolated = typeof crossOriginIsolated !== "undefined" && crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
   if (!isolated) {
-    if (isIOS()) return { title: "This device isn't supported yet", detail: IOS_NOTE };
+    if (isIOS())
+      return {
+        title: "This browser can't run the Clink! wallet",
+        detail: "Open the link in Safari itself, not inside another app. If it still won't start, use an Android phone or a computer.",
+      };
     if (isInAppBrowser())
       return {
         title: "Open this link in your browser",

@@ -7,9 +7,9 @@ import { config } from "./config.ts";
 import { db } from "./db.ts";
 import { eventsFor, logEvent } from "./events.ts";
 import { dropDeadLink, hubState, startHubState } from "./hubState.ts";
-import { channelStatusMsg, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
+import { allowNewWallet, channelStatusMsg, getPlayer, onboard, recoverOnboarding, startOnboarding, upsertPlayer } from "./onboarding.ts";
 import { payoutsFor, receiveFreshInvoice, resendInvoiceRequests, startPayouts } from "./payouts.ts";
-import { answer, createShow, end, getShow, join, next, parseStartsAt, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
+import { answer, createShow, end, finish, getShow, join, next, parseStartsAt, proofData, publicState, resumeShows, reveal, schedule, ShowError, start, type ShowRow } from "./show.ts";
 import { notify, registry, type Sink } from "./notify.ts";
 import { showStats } from "./stats.ts";
 import { treasuryInfo } from "./ckb.ts";
@@ -175,7 +175,7 @@ for (const action of ["start", "reveal", "next", "end"] as const) {
     if (action === "start") start(req.params.id);
     if (action === "reveal") await reveal(req.params.id);
     if (action === "next") next(req.params.id);
-    if (action === "end") end(req.params.id);
+    if (action === "end") await finish(req.params.id);
     return publicState(getShow(req.params.id)!);
   });
 }
@@ -255,6 +255,7 @@ app.register(async (f) => {
             if (!/^0[23][0-9a-f]{64}$/i.test(pk.replace(/^0x/, ""))) throw new Error("bad pubkey");
             if (!/^ckt1[0-9a-z]{40,120}$/.test(String(msg.address ?? ""))) throw new Error("bad testnet address");
             const name = sanitizeName(msg.name);
+            if (!getPlayer(pk) && !allowNewWallet(req.ip)) throw new Error("Too many new wallets from this network in the last hour. Try again later.");
             upsertPlayer(pk, String(msg.address), name, ua);
             const s = join(String(msg.showId), pk, ua);
             if (pubkey && pubkey !== pk) registry.removePlayer(pubkey, sink);

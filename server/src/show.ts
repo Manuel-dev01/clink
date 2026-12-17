@@ -297,6 +297,17 @@ export function next(showId: string) {
   else end(showId);
 }
 
+/**
+ * End the show from any point. A question that is open or locked is revealed first, so its right
+ * answers are paid: ending a show must never quietly cancel prizes people already earned.
+ * Ends at once (no await) when there's nothing to reveal.
+ */
+export async function finish(showId: string) {
+  const s = getShow(showId);
+  if (s?.status === "running" && (s.phase === "question" || s.phase === "locked")) await reveal(showId);
+  end(showId);
+}
+
 export function end(showId: string) {
   const s = getShow(showId);
   if (!s || (s.status !== "running" && s.status !== "lobby")) throw new ShowError("show already ended");

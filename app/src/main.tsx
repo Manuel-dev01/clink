@@ -20,8 +20,11 @@ const ProofApp = lazy(() => import("./proof/ProofApp").then((m) => ({ default: m
 const SponsorApp = lazy(() => import("./sponsor/SponsorApp").then((m) => ({ default: m.SponsorApp })));
 
 // Routes: / (landing), /s/:showId (player), /wallet (player's wallet, cash-out), /host, /screen/:showId, /proof/:showId, /sponsor/:showId (read-only escrow view)
+const TITLES: Record<string, string> = { s: "Join the show", wallet: "Your wallet", host: "Host a show", screen: "Big screen", proof: "Show receipts", sponsor: "Prize pool" };
+
 function route() {
   const [, a, b] = location.pathname.split("/");
+  if (TITLES[a]) document.title = `${TITLES[a]} · Clink!`;
   if (a === "s" && b) return <PlayerApp showId={b} />;
   if (a === "wallet") return <WalletApp />;
   if (a === "host") return <HostApp />;

@@ -44,6 +44,10 @@ const CHEER_MS = 4500;
 
 export function ScreenApp({ showId }: { showId: string }) {
   const [st, setSt] = useState<StateMsg | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    getJson<StateMsg>(`/api/shows/${showId}`).catch((e) => /no such show/i.test((e as Error).message) && setMissing(true));
+  }, [showId]);
   const [wave, setWave] = useState<Wave | null>(null);
   const [board, setBoard] = useState<EndRow[]>([]);
   const [between, setBetween] = useState<BoardMsg | null>(null);
@@ -117,7 +121,7 @@ export function ScreenApp({ showId }: { showId: string }) {
     return (
       <div className="bs bs-wait">
         <Wordmark size={64} />
-        <p role="status">Connecting…</p>
+        <p role="status">{missing ? "There's no show with this code. Check the link on the host's page." : "Connecting…"}</p>
       </div>
     );
   const s = st.show;

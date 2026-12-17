@@ -65,11 +65,14 @@ export const config = {
     maxPlayers: Number(env("ROOM_MAX_PLAYERS", "20")),
     /** Public rooms in the lobby or running at once, and created per day. */
     maxOpen: Number(env("ROOM_MAX_OPEN", "8")),
+    /** New player wallets (each gets a grant and a channel) one address may start per hour. Not applied to loopback addresses. */
+    newWalletsPerIpHour: Number(env("NEW_WALLETS_PER_IP_HOUR", "30")),
     /** Open rooms one address may hold at once. */
     maxOpenPerIp: Number(env("ROOM_MAX_OPEN_PER_IP", "2")),
     maxPerDay: Number(env("ROOM_MAX_PER_DAY", "40")),
     perIpHour: Number(env("ROOM_PER_IP_HOUR", "5")),
-    maxAheadHours: Number(env("ROOM_MAX_AHEAD_HOURS", "12")),
+    /** Hold invoices can lapse after about 4 h (fnn v0.10.1 default final expiry 160 min + the payer's random extra), while the page still says "locked". Keep scheduled rooms inside that. */
+    maxAheadHours: Number(env("ROOM_MAX_AHEAD_HOURS", "4")),
     /** Close a room not started this long after creation (or its scheduled start), or stuck on a question. */
     lobbyHours: Number(env("ROOM_LOBBY_HOURS", "2")),
     stalledMins: Number(env("ROOM_STALLED_MINS", "30")),

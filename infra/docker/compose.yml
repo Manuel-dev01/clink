@@ -17,7 +17,7 @@ services:
     <<: *image
     command: ["bash", "infra/docker/keys.sh"]
 
-  ckb-proxy: # keeps the CKB genesis block in memory: the nodes time out downloading it (docs/SPIKES.md R2)
+  ckb-proxy: # keeps the CKB genesis block in memory: the nodes time out downloading it (spikes/SPIKES.md R2)
     <<: *image
     command: ["npx", "tsx", "server/src/ckbProxy.ts"]
     ports: ["127.0.0.1:8787:8787", "127.0.0.1:8229:8229"] # the shared network's: the server's and the hub's

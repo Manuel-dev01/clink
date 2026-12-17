@@ -368,7 +368,7 @@ export function LandingApp() {
               </details>
               <details>
                 <summary>Which phones work?</summary>
-                <p>Chrome or Edge, on Android or on a laptop or desktop. iPhone isn't supported yet.</p>
+                <p>Chrome or Edge, on Android or on a laptop or desktop. iPhone Safari is new: it has passed our tests in Apple's iPhone simulator, not yet on a real iPhone.</p>
               </details>
             </div>
           </div>
@@ -503,7 +503,7 @@ function JoinDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | nu
             Cancel
           </button>
         </div>
-        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop. iPhone isn't supported yet.</p>
+        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop. iPhone Safari is new and less tested.</p>
       </form>
     </dialog>
   );

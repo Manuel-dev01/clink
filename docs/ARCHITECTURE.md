@@ -199,12 +199,12 @@ What the hub / host operator **can** do:
 What the hub **cannot** do:
 - Spend the player's grant change cell or on-chain cash-out: locked to the player's `ckbKey`, which only exists in the player's browser.
 - Pull prizes back: the player's node never pays the hub (reverse payment fails, S3). TODO(owner): state the Fiber guarantee (commitment txs signed by both sides) in your own words.
-- Reuse an invoice for two answers (payment hash uniqueness, `server/src/invoices.ts`, `server/src/db.ts` unique index `answers_invoice_hash`), or pay the same answer twice (`UNIQUE (show_id, q, pubkey)`, `server/src/db.ts:97`).
+- Reuse an invoice for two answers (payment hash uniqueness, `server/src/invoices.ts`, `server/src/db.ts` unique index `answers_invoice_hash`), or create a second payout for the same answer (`UNIQUE (show_id, q, pubkey)` on `payouts`, `server/src/db.ts`). One rare case after a force close can still pay twice (docs/PAYMENTS.md, "Possible double payment").
 
 Limits on the player side:
 - Keys are unencrypted in IndexedDB; clearing site data loses the wallet and anything still in the channel (`keystore.ts:1-3`). Each show ends with a Cash out / Keep prompt.
 - The app only implements cooperative close (`node.ts:72`). If the hub disappears, a force close is not exposed in the UI. TODO(owner): decide whether to add it or document it as a limit.
-- Payouts need the player's tab online; a closed tab means the payment fails and waits for reconnect, or is abandoned (docs/PAYMENTS.md).
+- Payouts need the player's page open and in front: a prize for a closed or hidden page waits, without using an attempt, and is paid when the page is back (docs/PAYMENTS.md, rule 7).
 - One wallet per browser profile: a Web Lock `gbam-wallet` stops a second tab starting the node (`PlayerApp.tsx:48`).
 
 Operator-side secrets:

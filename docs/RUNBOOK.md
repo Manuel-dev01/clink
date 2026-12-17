@@ -17,13 +17,13 @@ Needs: Node 24+, Chrome or Edge, ~2 GB disk.
 | Fund | `curl -X POST https://faucet-api.nervos.org/claim_events -H 'Content-Type: application/json' -d '{"claim_event":{"address_hash":"<ckt1…>","amount":"10000"}}'` | 10k CKB per claim, 300k / address / month, no captcha (DECISIONS.md) |
 | Hub | `scripts/run-node.sh hub` | config `infra/fnn/hub.local.yml`: RPC 127.0.0.1:8227, P2P 8228, WS 8229. Log: `.local/nodes/hub/fnn.log` |
 | Hub info | `npx tsx scripts/rpc.ts node_info`; `npx tsx scripts/peer-id.ts` | peer id derived from the pubkey |
-| Split hub cells | `npx tsx scripts/split-cells.ts <hub address> 40 450` | one cell per concurrent channel open (S4). Signed by the treasury key |
+| Split hub cells | `npx tsx scripts/split-cells.ts <hub address> 8 450` | one cell per concurrent channel open (S4). Signed by the treasury key |
 | Balances | `npx tsx scripts/balance.ts <ckt1…> [ckt1…]` | CKB and live cell count |
-| Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev`; escrow: set `ESCROW=true` (+ `SPONSOR_RPC`, `SPONSOR_AUTOPAY`, see `.env.example`) | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
+| Server | `cp server/.env.example server/.env` (set `HOST_TOKEN`, uncomment `TREASURY_KEY_PATH=../.local/nodes/treasury/ckb/key`) then `npm -w server run dev`; the example turns escrow on (`ESCROW=true`), which needs the sponsor node below; for the simplest run set `ESCROW=false`: shows then run without a locked prize pool | `tsx watch --env-file-if-exists=.env src/main.ts`; port 8787. Empty `HUB_PUBLIC_ADDR` → browsers get `/ip4/127.0.0.1/tcp/8229/ws/p2p/<peer id>` |
 | App | `npm -w app run dev` | http://127.0.0.1:5173, COOP/COEP/CORP set by Vite; proxies `/api` and `/ws` to `GBAM_SERVER` (default http://127.0.0.1:8787) |
 | Host a show | http://127.0.0.1:5173/host | no password; the room's key stays in that browser. Operator console for every show: `/host?operator`, token = `HOST_TOKEN` |
 | Server tests | `npm -w server test` | commit–reveal, escrow, rooms, onboarding retries, RPC proxy, funds, reports. Also run by GitHub on every push (`.github/workflows/ci.yml`) |
-| Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; name `Bot-N`, UA suffix `ClinkBot`. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
+| Bots (labelled) | `npx tsx scripts/bots/bots.ts <showId> 3 --key content/warmup.json --cashout` | one headless Chrome per bot running the real player app; ordinary first names (Ada, Kofi…), UA suffix `ClinkBot`, counted as bots in stats and on the proof page. Env: `CHROME_PATH` (default Windows Chrome path), `GBAM_APP` (default http://127.0.0.1:5173). `--cashout`: Bot-1 presses Cash out at the end. `--accuracy 0.7`, `--tag bots` |
 | Full test, like a stranger | `npx tsx scripts/e2e-host.ts 3 e2e` | makes a show at `/host` by clicking, brings in labelled bots, runs it, checks reports, proof page and cash-outs; exits 1 on any failure. `GBAM_APP` = site, `CHROME_PATH` = Chrome |
 | Scripted show | `npx tsx scripts/e2e-show.ts create content/warmup.json 3 15` → prints showId; then `npx tsx scripts/e2e-show.ts run <showId> 3` | reads `HOST_TOKEN` from `server/.env`; `GBAM_API` (default http://127.0.0.1:8787). Waits for N ready players, runs every question, prints stats, appends `spikes/results/e2e.jsonl` |
 | Sponsor node (escrow) | `scripts/run-node.sh sponsor` | config `infra/fnn/sponsor.local.yml`: RPC 127.0.0.1:8237, P2P 8238 |
@@ -103,18 +103,12 @@ Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECI
    - A plain HTTPS GET to the hub domain returns 502 (fnn isn't an HTTP server); browser nodes connect with a WebSocket upgrade.
    - Hub RPC not reachable from outside: `curl http://<vps-ip>:8227` must fail.
    - Logs: `journalctl -u gbam-hub -f`, `journalctl -u gbam-server -f`.
-   - TODO(owner): phone on mobile data opens `/s/<id>` and the wallet reaches Ready (S5 not done yet).
+   - Phone browsers: simulated Android and iPhone passed a full show on the live site (§2a). A real phone on mobile data: not tested yet.
 9. Labelled bot run against the VPS (Dec 13 ~17:10 UTC, show `0902670f`, bots on a PC in Nigeria): 7/7 payouts, p50 665 ms, p95 991 ms (docs/PAYMENTS.md). Bots pointed at the live app with `GBAM_APP=https://clink.45-32-179-191.sslip.io`; TODO(owner): record how `e2e-show.ts` was pointed at the live API (`GBAM_API` + host token).
 
 ### Updating the live box
 
-Derived from `infra/setup-vps.sh`; TODO(owner): confirm this is what you ran after commit `4f243b0`.
-```
-cd /opt/gbam && git pull
-sudo -u gbam npm ci --no-audit --no-fund
-sudo -u gbam npm -w app run build
-systemctl restart gbam-server        # hub restart only if its config changed
-```
+From this repo, after pushing to `main`: `bash infra/deploy.sh` (§2a). It refuses while a show is open, backs up first, and restarts a node only if its own files changed. nginx is not updated by it: `infra/nginx/gbam.conf` is a template (`APP_DOMAIN`, `HUB_DOMAIN`), applied by hand.
 
 ### 2a. Running it without a laptop
 
@@ -122,9 +116,10 @@ systemctl restart gbam-server        # hub restart only if its config changed
 |---|---|
 | Deploy | `infra/deploy.sh`: refuses while a show is open, backs up first, restarts a node only if its own files changed |
 | Backups | `gbam-backup.timer`, daily 03:20 UTC → `/root/backups` (14 kept): show database and keys. On the same machine: it covers mistakes, not losing the VPS |
-| Uptime and funds | GitHub Actions "Uptime", every 30 min: site, hub, TLS certificate, and `capacity` in `/api/health` (new players and paid questions the wallets can still cover). A failed run emails the repo owner |
+| Uptime and funds | GitHub Actions "Uptime", scheduled every 30 min (GitHub starts scheduled runs late or skips them: it ran twice on Dec 16), and by hand: site, hub, TLS certificate, and `capacity` in `/api/health` (new players and paid questions the wallets can still cover). A failed run emails the repo owner |
 | Bot show on the live site | GitHub Actions "Live bot show" → Run workflow |
-| Phone browsers | GitHub Actions "Phones" → Run workflow: Safari in an iPhone simulator and Chrome in an Android emulator each play a show on the live site (`scripts/phone-check.ts`). Not run yet. An Android phone on USB: `scripts/phone-android.sh` |
+| Phone browsers | GitHub Actions "Phones" → Run workflow: Safari in an iPhone simulator and Chrome in an Android emulator each play a show on the live site (`scripts/phone-check.ts`). Both passed on Dec 16-17 (runs 49739079376 and 49940289408). An Android phone on USB: `scripts/phone-android.sh` |
+| Solo round, like a judge | `GBAM_APP=https://<site> npx tsx scripts/solo-check.ts`: landing page → "Play a 3-question round alone" → join → answers → cash-out. Passed on the live site Dec 17 (show `19eaf795`) |
 | Local stack | GitHub Actions "Docker stack" runs §1b on an empty machine |
 
 ### 2b. Sponsor escrow on the VPS (demo sponsor next to the hub)

@@ -7,7 +7,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { config } from "./config.ts";
 import { db, now } from "./db.ts";
-import { createShow, end, parseStartsAt, ShowError, type ShowRow } from "./show.ts";
+import { createShow, finish, parseStartsAt, ShowError, type ShowRow } from "./show.ts";
 
 const HOUR = 3600_000;
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest();
@@ -111,6 +111,6 @@ export function closeAbandonedRooms(t = now()): string[] {
               OR (starts_at IS NULL AND NOT EXISTS (SELECT 1 FROM show_players sp WHERE sp.show_id = shows.id)))))`,
     )
     .all(L.maxAheadHours * HOUR, t - L.lobbyHours * HOUR, t - L.stalledMins * 60_000, t - L.emptyLobbyMins * 60_000) as { id: string }[];
-  for (const r of rows) end(r.id);
+  for (const r of rows) void finish(r.id).catch(() => {}); // a lobby ends at once; a stuck question is revealed first
   return rows.map((r) => r.id);
 }
