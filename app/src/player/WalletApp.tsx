@@ -5,6 +5,7 @@ import { ccc } from "@ckb-ccc/core";
 import { hasKeys } from "../lib/keystore";
 import { addrUrl, ckb } from "../lib/format";
 import { CashOut } from "./CashOut";
+import { SendOut } from "./SendOut";
 import { envProblem, lsGet } from "./env";
 import { BusyTab, HubLine, Notice, Shell, Unsupported } from "./ui";
 import { useWalletLock, useWalletNode, WALLET_SLOT } from "./useWallet";
@@ -137,7 +138,9 @@ export function WalletApp() {
           )}
         </div>
         {w.boot === "up" && <CashOut wallet={w.wallet} channel={ch} setChannel={w.setChannel} hubLink={w.hubLink} />}
-        <p className="p-fine">Testnet CKB, no cash value. Your wallet, and the address you cash out to, live in this browser only: clearing this site's data deletes both.</p>
+        {/* Only with no channel open, so a send can never touch channel funds. */}
+        {w.boot === "up" && ch !== undefined && inChannel == null && w.wallet && w.cfg && <SendOut node={w.wallet.node} ckbRpcUrl={w.cfg.ckbRpcUrl} onchain={onchain} />}
+        <p className="p-fine">Testnet CKB, no cash value. Your wallet, and the address you cash out to, live in this browser only: clearing this site's data deletes both, so send your coins to another wallet to keep them.</p>
         {back}
       </section>
     </Shell>

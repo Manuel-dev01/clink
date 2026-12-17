@@ -15,6 +15,7 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Payouts at reveal (`send_payment` / `get_payment`) | Live | S4 10/10; e2e local 4/4; e2e VPS 7/7, p50 665 ms (docs/PAYMENTS.md) |
 | Payout retries: fresh invoice, keysend fallback | Built. Fresh-invoice retry paid a prize in two local robustness runs (D, H in docs/PAYMENTS.md). Keysend worked in S3 (118 ms) but no show has needed it | `server/src/payouts.ts`; live shows so far: `retried: 0, keysend: 0` |
 | Double-payout guard | Built (DB unique keys) | `UNIQUE (show_id, q, pubkey)` on `payouts` and the `answers_invoice_hash` index in `server/src/db.ts` |
+| Send to another wallet (from `/wallet`, signed in the browser) | Live | Testnet tx `0x735e9880…7b31` (17 Dec): solo round, cash-out, then 181.99998827 CKB in one output to the given address |
 | Cash-out (cooperative close from the browser node) | Live | S3 close tx `0x52366882…3dad`; local e2e bot close `0x8353fa2b…e336`; VPS show `0902670f` `cashedOut: 1`, close tx `0xd9fa0ad6…e2ea` |
 | Keep channel for next show | Live | Returning bots played on the live site over channels they already had: show `259a8cd0`, 3 bots, 14 of 14 paid |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |

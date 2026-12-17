@@ -171,6 +171,8 @@ The full rules, every state, the measurements and the one known double-payment c
 
 **Cash-out.** The player's node calls `shutdown_channel` with its own address as the close script (`cashOut` in `app/src/player/node.ts`). The hub co-signs and the close transaction pays the winnings plus the 100 CKB reserve to the player. The server notices the closed channel and records the close transaction (`channelGone` in `server/src/onboarding.ts`). Players can instead keep the channel for the next show and be ready in seconds. Cash out is disabled while a prize of the show is still on its way.
 
+**Send to another wallet.** With no channel open, the wallet page (`/wallet`) can move everything at the browser's address to any CKB testnet address (`app/src/player/SendOut.tsx`). The browser builds and signs the transaction with its own `ckbKey` through `@ckb-ccc/core`: it collects only plain cells (no type script, no data), puts everything in one output to the given address minus the fee, and refuses if the key's address doesn't match the node's funding address or if the address is a mainnet (`ckb1`) one. No server call is involved. Checked on testnet on 17 Dec: send `0x735e9880…7b31`, one output of 181.99998827 CKB, committed.
+
 ## 8. Real-time messages and HTTP API
 
 One WebSocket per page (`/ws`, client in `app/src/lib/ws.ts`). It reconnects with backoff, re-sends its greeting, and pings every 20 s; a socket that hasn't answered since the last ping is dropped and reopened. The server closes a socket that sends more than 30 messages in a second.

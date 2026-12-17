@@ -40,6 +40,7 @@ You need Chrome or Edge, on a computer or an Android phone. iPhone Safari has pa
 4. The round runs by itself: three questions, 20 seconds each, 10 CKB for each right answer. Keep the tab in front while you play. Answer one wrong to see that only right answers are paid.
 5. After each reveal the prize lands on your screen with its time in milliseconds.
 6. At the end press **Cash out**. The channel closes and your winnings plus the 100 CKB reserve go to your browser's CKB address. Follow it on the explorer link.
+7. Optional: open **Your wallet** and use **Send to another wallet** to move everything to a CKB testnet address you control (JoyID, Neuron, …). Your browser signs it with its own key; no server is involved.
 
 Our own check of this path on the live site (17 Dec): both right answers paid 0.95 s and 1.25 s after the reveal, the wrong one not paid, cash-out on-chain 239 s after the first click.
 
@@ -101,7 +102,7 @@ sequenceDiagram
 3. **Reveal.** The server grades the answers and the hub pays each right answer's invoice. One payout per player per question, enforced in the database.
 4. **Prize pool.** Before the show the sponsor pays one hold invoice per question to the hub. At the end, the parts for questions that paid someone are settled and the rest are cancelled, which refunds the sponsor.
 5. **Proof.** The answer key is committed before the first question and revealed after the last. The proof page lets anyone check the key, the pool and every payment.
-6. **Cash out.** The player's node closes the channel cooperatively, and the balance goes to an address only the player's browser holds the key for.
+6. **Cash out.** The player's node closes the channel cooperatively, and the balance goes to an address only the player's browser holds the key for. From the wallet page the player can then send everything to any CKB address they control, signed in the browser.
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PAYMENTS.md](docs/PAYMENTS.md).
 
@@ -201,7 +202,7 @@ Load tests (15 and 30 bots), phone results and the code audit are in [docs/TESTI
 - The show server holds the answer key during the show. The proof page lets anyone check afterwards that it wasn't changed.
 - Joining doesn't yet prove that the player owns their wallet key: someone who knows a player's public key could answer for them and cost them a prize, though never receive it.
 - A sponsor's part of the pool for a question is used whole if anyone wins it, even if fewer people won than it covers.
-- Wallet keys are stored unencrypted in the browser. Clearing the site's data loses the wallet; cash out to keep the coins.
+- Wallet keys are stored unencrypted in the browser. Clearing the site's data loses the wallet; cash out and send the coins to another wallet to keep them. There's no key export or backup yet.
 - One rare case after a forced channel close could pay a prize twice. It has never been seen ([docs/PAYMENTS.md](docs/PAYMENTS.md#players-who-arent-ready--drop)).
 
 ## What's next

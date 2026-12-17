@@ -110,4 +110,5 @@ A browser sweep with Playwright then loaded every page (landing, host, player, w
 | Bots against any show | `npx tsx scripts/bots/bots.ts <showId> <n> --key content/warmup.json` |
 | Host flow by a scripted browser | `GBAM_APP=<url> npx tsx scripts/e2e-host.ts 2` |
 | Solo round, like a judge | `GBAM_APP=<url> npx tsx scripts/solo-check.ts` |
+| Solo round, then "Send to another wallet" | `GBAM_APP=<url> SEND_TO=<ckt1 address> npx tsx scripts/solo-check.ts` (17 Dec: all passed, send `0x735e9880…7b31` committed with one output) |
 | Phones | GitHub Actions → Phones → Run workflow |

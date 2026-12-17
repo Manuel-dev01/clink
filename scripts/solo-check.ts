@@ -1,11 +1,15 @@
 // "Try it alone", like a judge: landing page → "Play a 3-question round alone" → name → Join,
 // then answer whatever comes up (the page runs the show itself) and cash out.
-// Usage: GBAM_APP=<site> [CHROME_PATH=...] npx tsx scripts/solo-check.ts   Exits 1 on a failure.
+// Usage: GBAM_APP=<site> [CHROME_PATH=...] [SEND_TO=ckt1...] npx tsx scripts/solo-check.ts   Exits 1 on a failure.
+// With SEND_TO, it then opens /wallet and uses "Send to another wallet" to move everything to that testnet
+// address, and checks the transaction commits with an output to it.
 // Costs the site one new player's testnet CKB (grant and channel) and at most 30 CKB in prizes.
 import puppeteer from "puppeteer-core";
 
 const APP = process.env.GBAM_APP ?? "http://127.0.0.1:5173";
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const SEND_TO = process.env.SEND_TO ?? "";
+const CKB_RPC = process.env.CKB_RPC ?? "https://testnet.ckb.dev/rpc";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (ok: unknown, what: string) => (console.log(ok ? "PASS" : "FAIL", what), ok || fails++, !!ok);
@@ -61,6 +65,39 @@ try {
       .waitForFunction(() => /^0x|…/.test(document.querySelector('[data-bot="close-tx"]')?.textContent ?? ""), { timeout: 240_000 })
       .then(() => true, () => false);
     check(done, `cash-out lands on-chain (${Math.round((Date.now() - t0) / 1000)} s from the landing page)`);
+  }
+  if (SEND_TO) {
+    await page.goto(`${APP}/wallet`, { waitUntil: "domcontentloaded" });
+    const panel = await page.waitForSelector(".p-send-input", { timeout: 300_000 }).catch(() => null);
+    if (check(panel, "the wallet offers \"Send to another wallet\" after the cash-out")) {
+      await page.type(".p-send-input", SEND_TO);
+      await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>(".p-send .c-btn")].find((b) => /^Send /.test(b.textContent ?? ""))?.click());
+      await page.waitForFunction(() => [...document.querySelectorAll(".p-send .c-btn")].some((b) => /Yes, send it/.test(b.textContent ?? "")), { timeout: 10_000 });
+      await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>(".p-send .c-btn")].find((b) => /Yes, send it/.test(b.textContent ?? ""))?.click());
+      const hash = await page
+        .waitForFunction(() => {
+          const a = [...document.querySelectorAll<HTMLAnchorElement>(".p-send a")].find((x) => x.href.includes("/transaction/"));
+          const e = document.querySelector(".p-send .p-error-detail")?.textContent;
+          return a ? a.href.split("/transaction/")[1] : e ? `ERR ${e}` : null;
+        }, { timeout: 120_000 })
+        .then((h) => h.jsonValue() as Promise<string>, () => "");
+      if (check(hash && !hash.startsWith("ERR"), `the send is signed and broadcast${hash ? `: ${hash.slice(0, 200)}` : ""}`)) {
+        console.log("  send tx:", hash);
+        let tx: any = null;
+        for (let i = 0; i < 40; i++) {
+          tx = await fetch(CKB_RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "get_transaction", params: [hash] }) })
+            .then((r) => r.json())
+            .then((j) => j.result)
+            .catch(() => null);
+          if (tx?.tx_status?.status === "committed") break;
+          await sleep(6000);
+        }
+        check(tx?.tx_status?.status === "committed", `the send commits on-chain (${tx?.tx_status?.status ?? "not found"})`);
+        const outs = tx?.transaction?.outputs ?? [];
+        console.log("  outputs:", outs.length, outs.map((o: any) => Number(BigInt(o.capacity)) / 1e8));
+        check(outs.length === 1, "one output: everything goes to the given address, nothing left behind");
+      }
+    }
   }
 } catch (e) {
   check(false, `stopped: ${(e as Error).message.slice(0, 300)}`);
