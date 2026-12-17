@@ -206,6 +206,8 @@ Limits on the player side:
 - The app only implements cooperative close (`cashOut` in `app/src/player/node.ts`). If the hub disappears, a force close is not exposed in the UI. TODO(owner): decide whether to add it or document it as a limit.
 - Payouts need the player's page open and in front: a prize for a closed or hidden page waits, without using an attempt, and is paid when the page is back (docs/PAYMENTS.md, rule 7).
 - One wallet per browser profile: a Web Lock `gbam-wallet` stops a second tab starting the node (`useWalletLock` in `app/src/player/useWallet.ts`).
+- The show server doesn't check that a player owns the node key they say hello with (`hello` in `server/src/main.ts`). Someone who knows a player's pubkey and address, both public, could answer for them in a show they're both in and cost them a prize. Prizes are always sent to that player's node (`checkInvoice` in `server/src/invoices.ts` checks the payee), so nobody else can receive them. Fix: sign a server challenge with the node key on hello.
+- Display names are public, and they can be linked to payouts on the proof page (join times, prize totals on the leaderboard).
 
 Operator-side secrets:
 - Hosting (`server/src/rooms.ts`): anyone can open a room at `/host`. The server returns a random host key once and stores only its SHA-256; the key runs that room and no other. The browser keeps it in localStorage (`clink-rooms`), and the private host link carries it after `#`, which browsers don't send to servers. Losing both means losing control of the room.

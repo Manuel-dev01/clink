@@ -1,6 +1,8 @@
 // Who's in the room: display names for the coins on phones and the big screen.
 // Public data is the name the player typed plus a short coin key `k` for the coin colour. `k` is an
-// HMAC of the pubkey under a server secret, so it can't be matched to the pubkeys on the proof page.
+// HMAC of the pubkey under a server secret, so the key itself can't be matched to the pubkeys on the
+// proof page. Names can still be linked to payouts there (join times, a unique prize total on the
+// leaderboard): display names are public, so players should pick one they're happy to show.
 import { createHmac } from "node:crypto";
 import { config } from "./config.ts";
 import { db } from "./db.ts";

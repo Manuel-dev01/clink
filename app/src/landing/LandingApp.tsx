@@ -297,15 +297,15 @@ export function LandingApp() {
                 </div>
                 <div className="lp-console-stats">
                   <div>
-                    <b>24</b>
+                    <b>18</b>
                     <span>joined</span>
                   </div>
                   <div>
-                    <b>19</b>
+                    <b>15</b>
                     <span>answered</span>
                   </div>
                   <div>
-                    <b className="gold">&lt; 1 s</b>
+                    <b className="gold">≈ 1 s</b>
                     <span>median payout</span>
                   </div>
                 </div>

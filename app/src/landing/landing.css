@@ -292,3 +292,7 @@
   .lp-card { position: relative; top: auto; height: auto; min-height: 420px; }
   .lp-frame { width: min(560px, 80vw, calc((100svh - 140px) * 4 / 3)); }
 }
+/* Phones held sideways: keep the nav clear of the notch. */
+.lp-nav { padding-left: max(var(--gut), env(safe-area-inset-left)); padding-right: max(var(--gut), env(safe-area-inset-right)); }
+/* Small phones (320 px, or short screens): the sample winner tags would cover the headline. */
+@media (max-width: 359px), (max-height: 600px) { .lp-bubble { display: none; } }

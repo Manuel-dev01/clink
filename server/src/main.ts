@@ -110,7 +110,7 @@ app.get<{ Params: { id: string } }>("/api/shows/:id/proof", async (req) => {
   const channels = db
     .prepare(
       `SELECT p.pubkey, p.channel_id, p.channel_outpoint, p.grant_tx, p.close_tx, p.stage
-       FROM show_players sp JOIN players p ON p.pubkey = sp.pubkey WHERE sp.show_id = ? ORDER BY sp.joined_at`,
+       FROM show_players sp JOIN players p ON p.pubkey = sp.pubkey WHERE sp.show_id = ? ORDER BY sp.pubkey`,
     )
     .all(s.id);
   const payouts = payoutsFor(s.id).map((p) => ({

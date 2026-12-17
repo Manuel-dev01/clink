@@ -180,3 +180,4 @@
 @media (pointer: coarse) { .pf .pf-find input { font-size: 16px; } }
 .pf-nav-link { padding-block: 10px; }
 .pf-foot a { padding-block: 12px; }
+.pf-pad { padding-left: max(var(--pf-gutter), env(safe-area-inset-left)); padding-right: max(var(--pf-gutter), env(safe-area-inset-right)); }

@@ -88,9 +88,10 @@ export const hub = {
       /** What this node puts into an auto-accepted channel (its own reserve). */
       auto_accept_channel_ckb_funding_amount?: Hex;
     }>("node_info"),
-  listPeers: () => rpc<{ peers: { pubkey: string; address: string }[] }>("list_peers"),
+  listPeers: (timeoutMs?: number) => rpc<{ peers: { pubkey: string; address: string }[] }>("list_peers", undefined, config.hubRpc, timeoutMs),
   disconnectPeer: (pubkey: string) => rpc<null>("disconnect_peer", { pubkey }),
-  listChannels: (p: { pubkey?: string; include_closed?: boolean; only_pending?: boolean } = {}) => rpc<{ channels: Channel[] }>("list_channels", p),
+  listChannels: (p: { pubkey?: string; include_closed?: boolean; only_pending?: boolean } = {}, timeoutMs?: number) =>
+    rpc<{ channels: Channel[] }>("list_channels", p, config.hubRpc, timeoutMs),
   abandonChannel: (channel_id: string) => rpc<null>("abandon_channel", { channel_id }),
   openChannel: (p: { pubkey: string; funding_amount: Hex; public: boolean; one_way: boolean }) =>
     rpc<{ temporary_channel_id: Hex }>("open_channel", p),

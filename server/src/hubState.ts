@@ -37,7 +37,8 @@ export async function refreshHubState() {
   if (refreshing) return;
   refreshing = true;
   try {
-    const [peers, chans] = await Promise.all([hub.listPeers(), hub.listChannels()]);
+    // 10 s, not the usual 30: a hung hub should stop counting as "ok" (payouts wait) within seconds.
+    const [peers, chans] = await Promise.all([hub.listPeers(10_000), hub.listChannels({}, 10_000)]);
     const before = hubState.ok ? hubState.peers : null;
     hubState.peers = new Set(peers.peers.map((p) => p.pubkey));
     // Tell players whether the hub sees their node: "false" on every refresh while it doesn't (for

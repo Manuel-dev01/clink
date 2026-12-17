@@ -95,12 +95,17 @@ export function useWalletNode(enabled: boolean) {
         // the rest of the page render first.
         const [c, { startPlayerNode, RESERVE_CKB }] = await Promise.all([fetchConfig(), import("../lib/fiberNode")]);
         setCfg(c);
-        const node = await startPlayerNode({
-          hubAddr: c.hubAddr,
-          ckbRpcUrl: c.ckbRpcUrl,
-          slot: WALLET_SLOT,
-          minChannelCkb: BigInt(Math.floor(c.channel / 1e8)) - RESERVE_CKB,
-        });
+        // A start that never finishes would leave the page on "Starting your wallet" for good: after
+        // 2 minutes, say so (the error screen offers a reload).
+        const node = await Promise.race([
+          startPlayerNode({
+            hubAddr: c.hubAddr,
+            ckbRpcUrl: c.ckbRpcUrl,
+            slot: WALLET_SLOT,
+            minChannelCkb: BigInt(Math.floor(c.channel / 1e8)) - RESERVE_CKB,
+          }),
+          new Promise<never>((_, no) => setTimeout(() => no(new Error("The wallet took too long to start. Reload the page to try again.")), 120_000)),
+        ]);
         if (stop) return;
         const w: Wallet = { node, hubPubkey: c.hubPubkey };
         walletRef.current = w;
