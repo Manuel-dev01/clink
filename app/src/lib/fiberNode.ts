@@ -2,7 +2,7 @@
 //
 // The node's only bootnode is the Clink! hub. It auto-accepts the hub's channel and
 // contributes exactly the channel reserve from the reserve grant the hub sent first
-// (docs/ARCHITECTURE.md §4).
+// (docs/ARCHITECTURE.md §9.1).
 import { Fiber } from "@nervosnetwork/fiber-js";
 import { ccc } from "@ckb-ccc/core";
 import { parseDocument } from "yaml";
@@ -32,7 +32,7 @@ export interface NodeOptions {
   minChannelCkb?: bigint;
   /**
    * false = never auto-accept an inbound channel (auto_accept_channel_ckb_funding_amount = 0; fnn
-   * auto-accepts only when it is > 0, ARCHITECTURE.md §5). For a wallet that only opens channels,
+   * auto-accepts only when it is > 0, ARCHITECTURE.md §9.2). For a wallet that only opens channels,
    * like the sponsor's (/sponsor/:id): its funds must not go into an unexpected inbound channel.
    * Default (undefined / true): the player's auto-accept, unchanged.
    */

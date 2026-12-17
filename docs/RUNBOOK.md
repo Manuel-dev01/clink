@@ -1,4 +1,14 @@
-# RUNBOOK (draft: facts and commands; rewrite the prose yourself)
+# Runbook
+
+How to run Clink! on your own machine, deploy it to a server, and host a show. For the quickest local start (Docker, one command), see the [README](../README.md#run-it-locally).
+
+## Contents
+
+1. [Run it locally](#1-run-it-locally-windows--macos--linux)
+2. [Deploy to a VPS](#2-deploy-to-a-vps-as-done-on-dec-13-2026)
+3. [Run a show](#3-run-a-show)
+4. [Troubleshooting](#4-troubleshooting-real-incidents-dec-13)
+5. [Numbers measured so far](#5-numbers-measured-so-far-dec-13)
 
 Testnet only. Never point any of this at mainnet. Never commit keys, `.env` files or `/opt/gbam/.secrets/*`.
 
@@ -48,9 +58,9 @@ Checked on an empty machine by GitHub Actions "Docker stack" (run 49671604188, D
 
 ## 2. Deploy to a VPS (as done on Dec 13, 2026)
 
-Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECISIONS.md). Domains: free sslip.io names, no DNS setup needed: `clink.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub).
+Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no provider backups (DECISIONS.md); the database and fnn stores are backed up by `infra/backup.sh` on a timer and before every deploy. Domains: free sslip.io names, no DNS setup needed: `clink.45-32-179-191.sslip.io` (app), `hub.45-32-179-191.sslip.io` (hub).
 
-1. Put the repo at `/opt/gbam`. TODO(owner): record how (git clone of github.com/Manuel-dev01/clink, or copy).
+1. Clone the repo to `/opt/gbam`: `git clone https://github.com/Manuel-dev01/clink.git /opt/gbam`. `infra/deploy.sh` later updates it by fast-forwarding from GitHub.
 2. As root:
    ```
    cd /opt/gbam
@@ -75,7 +85,7 @@ Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no backups (DECI
    chmod 600 /opt/gbam/data/hub/ckb/key /opt/gbam/.secrets/treasury.key
    chown -R gbam:gbam /opt/gbam/data /opt/gbam/.secrets
    ```
-   TODO(owner): confirm the exact user/commands used for this step.
+   The two keys end up owned by `gbam` with mode 600; every service runs as `gbam`.
 4. Fund the new addresses (from the laptop, with the local treasury key via `sendGrants()` in `scripts/lib/grant.ts`). Done Dec 13 as one tx: 40 × 450 CKB cells to the hub + 40,000 CKB to the treasury, tx `0x1cc15cd09657d215b621086a2fe206f94e9db5537ec50615cb2674a343a55157` (DECISIONS.md). That call was a one-off, not a committed script. Equivalent with committed scripts:
    ```
    npx tsx scripts/split-cells.ts <hub address> 40 450
@@ -160,7 +170,7 @@ Failure handling: see docs/PAYMENTS.md. Hub down → `systemctl restart gbam-hub
 |---|---|---|---|
 | `nginx -t` fails on `http2 on;` | Ubuntu 24.04 ships nginx 1.24.0; the `http2 on;` directive needs nginx ≥ 1.25.1 | Use `listen 443 ssl http2;` (as in both `listen 443` lines of `infra/nginx/gbam.conf`) | Dec 13 deploy. TODO(owner): add a line to DECISIONS.md |
 | Hub's `open_channel` fails with "Peer not found"; player stuck before Ready | Browser node dials its bootnode once; 3 bots loaded the page while nginx restarted, the dial failed and nothing redialled | `keepHubLink` redials every 5 s when the hub is missing from `list_peers` (`keepHubLink` in `app/src/player/node.ts`) | DECISIONS.md |
-| Hub sits in `NegotiatingFunding / OUR_INIT_SENT`, player never accepts | Auto-accept threshold set to 400 (channel size); fnn compares it with funding minus the opener's 100 CKB reserve (300) | Threshold = channel − 100 (`useWalletNode` in `app/src/player/useWallet.ts`); server also abandons unanswered opens after 60 s and retries (`openTick` in `server/src/onboarding.ts`) | SPIKES.md S3 follow-up, ARCHITECTURE.md §5 |
+| Hub sits in `NegotiatingFunding / OUR_INIT_SENT`, player never accepts | Auto-accept threshold set to 400 (channel size); fnn compares it with funding minus the opener's 100 CKB reserve (300) | Threshold = channel − 100 (`useWalletNode` in `app/src/player/useWallet.ts`); server also abandons unanswered opens after 60 s and retries (`openTick` in `server/src/onboarding.ts`) | SPIKES.md S3 follow-up, ARCHITECTURE.md §9.2 |
 | Player-side `Failed to fund channel … can not create change cell, left capacity=0.99999863`; hub's channel vanishes | 101 CKB grant: covers the 100 CKB reserve but leaves no room for a ≥ 61 CKB change cell | `GRANT_CKB=162` | SPIKES.md S3 |
 | Parallel opens: most dropped, hub log `need more capacity, value=25.00000355` | fnn won't reuse a cell an in-flight funding tx is spending; each concurrent open needs its own hub cell | `npx tsx scripts/split-cells.ts <hub address> <n> 450` with n ≥ `OPEN_CONCURRENCY` (more for headroom) | SPIKES.md S4 |
 | Failed open not visible in `list_channels` | fnn keeps it as `Closed` + `FUNDING_ABORTED`, hidden by default | `npx tsx scripts/rpc.ts list_channels '{"only_pending":true}'` (or `include_closed`) to read `failure_detail` | SPIKES.md S4 correction |

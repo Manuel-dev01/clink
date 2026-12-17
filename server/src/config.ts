@@ -28,7 +28,7 @@ export const config = {
   ckbRpcServer: env("CKB_RPC_SERVER", "https://testnet.ckbapp.dev/"),
   treasuryKeyPath: env("TREASURY_KEY_PATH", resolve(ROOT, ".local/nodes/treasury/ckb/key")),
 
-  /** One-way prize channel (docs/ARCHITECTURE.md §4; G0 option A). Set ONE_WAY=false for option A2. */
+  /** One-way prize channel (docs/ARCHITECTURE.md §9.1; G0 option A). Set ONE_WAY=false for option A2. */
   oneWay: env("ONE_WAY", "true") === "true",
   /** Grant = 100 reserve + 61 minimum change cell + fee headroom (SPIKES.md S3). */
   grantShannons: Number(env("GRANT_CKB", "162")) * CKB,

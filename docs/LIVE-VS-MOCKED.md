@@ -1,4 +1,6 @@
-# LIVE vs MOCKED (draft: facts as of 2026-12-16; rewrite the prose yourself)
+# Live vs mocked
+
+What in Clink! is real, what is simulated and what isn't built, with the evidence for each. As of 17 Dec 2026.
 
 Status key: **Live** = runs on CKB testnet with real nodes and real transactions. **Simulated** = runs, but with stand-ins (bots, our own node in a role meant for a third party). **Not built** = no code in this branch.
 
@@ -17,12 +19,12 @@ Status key: **Live** = runs on CKB testnet with real nodes and real transactions
 | Keep channel for next show | Live | Returning bots played on the live site over channels they already had: show `259a8cd0`, 3 bots, 14 of 14 paid |
 | Commit–reveal of the answer key + browser check on the proof page | Live (server-side hashing, no chain anchor) | `server/src/commit.ts`, `app/src/proof/ProofApp.tsx` |
 | Proof page | Live | https://clink.45-32-179-191.sslip.io/proof/0902670f |
-| Host console, big screen | Live. Anyone can open and run a room at `/host` without a password (ARCHITECTURE.md §9); tested live by a scripted browser, not yet by a person | `/host`, `/screen/:id`; show `979a6c9e` (docs/PAYMENTS.md) |
-| Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §9 |
+| Host console, big screen | Live. Anyone can open and run a room at `/host` without a password (ARCHITECTURE.md §4, rooms); tested live by a scripted browser, not yet by a person | `/host`, `/screen/:id`; show `979a6c9e` (docs/PAYMENTS.md) |
+| Answer grading | Trusted host (server holds the key); checkable through commit–reveal | ARCHITECTURE.md §7 and §11 |
 | Sponsor node | Simulated role: a real fnn v0.10.1 on testnet with a real channel to the hub, but run by us, not by a third party | `infra/fnn/sponsor.prod.yml`, `infra/systemd/gbam-sponsor.service`; docs/PAYMENTS.md |
 | Sponsor escrow (one hold invoice per question; settle if the question paid out, cancel the rest) | Live | `server/src/escrow.ts`; VPS shows `2b8d845b`, `086d8cf3` (docs/PAYMENTS.md) |
 | Players in shows so far | Simulated: labelled bots, simulated phones and our own solo-round checks only (headless Chrome running the real app; ordinary first names on screen, "Bot-N" in shows up to Dec 15; UA `ClinkBot`, counted as `bot` in stats, the proof page says how many players were test bots, show title `[test, bots] …`) | `spikes/results/e2e.jsonl`; VPS show `0902670f` `devices: {bot: 4}` |
-| Real players on real devices | Not yet: no show with real players so far. TODO(owner) | |
+| Real players on real devices | Not yet: no show with real players so far | |
 | Phones (Android Chrome, iPhone Safari) | Simulated only. A full show on the live site passed in an Android emulator (Chrome 124, show `04183f73`, 3/3 paid, run 49739079376) and in an iPhone simulator (Safari 26.5, show `ee2d2c92`, 3/3 paid, run 49940289408) after a fix for Safari keeping a reloaded page's old hub connection. Real phones: not tested yet | `.github/workflows/phones.yml`, `scripts/phone-check.ts` |
 | Prizes | Testnet CKB, no monetary value. Mainnet / stablecoins: not built | |
 | Receive while offline (Hosted LSP) | Not built (roadmap) | docs/PAYMENTS.md |

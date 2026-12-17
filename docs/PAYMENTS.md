@@ -1,4 +1,16 @@
-# PAYMENTS (draft: facts; rewrite the prose yourself)
+# Payments
+
+How a prize gets from the hub to a player, how retries work, why an answer can't be paid twice, and how the sponsor's prize pool is locked and released. Measurements from testnet runs are at the end.
+
+## Contents
+
+- [What a payout is](#what-a-payout-is)
+- [Receipts: an invoice per answer](#receipts-an-invoice-per-answer)
+- [States](#states)
+- [Rules](#rules)
+- [Players who aren't ready / drop](#players-who-arent-ready--drop)
+- [Sponsor escrow](#sponsor-escrow)
+- [Evidence](#evidence)
 
 Code: `server/src/payouts.ts`. Schema: `server/src/db.ts` (`payouts`, `payout_attempts`).
 

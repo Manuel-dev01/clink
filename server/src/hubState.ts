@@ -15,7 +15,7 @@ export const hubState = {
   /**
    * The hub's channel-accept settings from node_info (shannons; null = not reported). A sponsor who
    * opens a channel from the browser needs them: fnn auto-accepts an inbound open when the opener's
-   * funding minus the opener's reserve is >= acceptMin (docs/ARCHITECTURE.md §5).
+   * funding minus the opener's reserve is >= acceptMin (docs/ARCHITECTURE.md §9.2).
    */
   acceptMin: null as number | null,
   acceptFunding: null as number | null,

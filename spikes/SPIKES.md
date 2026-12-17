@@ -1,8 +1,6 @@
-# Day 0 spikes (Sun Dec 13, 2026)
+# Experiments (Dec 13–16, 2026)
 
-> Lab notes from Dec 13-16, kept as written. The unticked boxes are the plan as it stood that morning; results follow each step. Later results are in docs/PAYMENTS.md and docs/VALIDATION.md.
-
-Gate **G0** is at 19:00 UTC. Fill in the results as you go. Record measured numbers only; don't estimate any of them.
+Lab notes written while building, kept as they were: each experiment's plan (the unticked boxes are the plan as it stood that morning), then what we measured. The findings that shaped the design are summarised in [docs/ARCHITECTURE.md § 9](../docs/ARCHITECTURE.md#9-what-we-learned-about-fiber); later results are in [docs/PAYMENTS.md](../docs/PAYMENTS.md) and [docs/TESTING.md](../docs/TESTING.md). Only measured numbers are recorded.
 
 Versions: **fnn v0.10.1** and **@nervosnetwork/fiber-js 0.10.1**. Network: CKB testnet. Explorer: https://explorer.nervos.org/aggron
 
@@ -48,7 +46,7 @@ Results (local, headless Chrome 158 on Windows, driven by `scripts/spikes/s2.ts`
 
 ## S3: grant → one-way channel → payout → close (12:00–15:00). The critical spike.
 
-Why it matters: Fiber's code makes the accepting side lock its own reserve, about 100 CKB, even in a one-way channel (docs/ARCHITECTURE.md §4). This spike confirms that and finds the smallest grant that works.
+Why it matters: Fiber's code makes the accepting side lock its own reserve, about 100 CKB, even in a one-way channel (docs/ARCHITECTURE.md §9.1). This spike confirms that and finds the smallest grant that works.
 
 Steps:
 1. [ ] Send the browser node's address a grant of **101 CKB**. Record the tx hash and the time until it's committed.
