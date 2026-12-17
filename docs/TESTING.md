@@ -33,7 +33,7 @@ The latest Docker stack run on the current code (17 Dec) passed every step: 2 pl
 | Live site, Dec 13, show `0902670f` | 4 bots joined, 3 ready | 7 of 7 | 665 / 991 ms | Bots on a laptop in Nigeria, hub in London |
 | Live site, Dec 15, show `979a6c9e` | 3 bots | 8 of 8 | 890 / 1,434 ms | Room opened at `/host` by a scripted browser, no password; prize pool settled |
 | Live solo round, Dec 17, show `485d0cc5` | 1 scripted browser | 2 of 2 (wrong answer not paid) | 0.95 s and 1.25 s | Landing page to cash-out on-chain in 239 s |
-| Live sweep, Dec 17, show `d0d097c3` | 1 phone-sized browser | 1 of 1 | 664 ms | Ready 115 s after joining; reports, cash-out, proof check, "Run it again" |
+| Live sweep, Dec 17, show `d0d097c3` | 1 scripted phone-sized browser | 1 of 1 | 664 ms | Ready 115 s after joining; reports, cash-out, proof check, "Run it again". The script used an Android browser identity, so this show's proof page counts it as an Android player, not a bot |
 
 ## 3. Load tests
 
