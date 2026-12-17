@@ -18,7 +18,7 @@ How Clink! has been tested, and what the tests measured. All shows below ran on 
 |---|---|---|
 | Server tests (59) | Payout rules (when a prize is sent or held, retries, channel full), onboarding (open retries, new-wallet limits, grants only to visible nodes, no re-onboarding during a cash-out), rooms and their limits, escrow, commit–reveal, leaderboard, reports, input checks | Every push ([CI](../.github/workflows/ci.yml)) |
 | Typecheck and build | Server and app | Every push |
-| Docker stack | The README's local setup on an empty machine: new keys, faucet, hub, sponsor channel, then a show with two bots, payouts and cash-outs | Every change to `infra/docker` ([docker.yml](../.github/workflows/docker.yml)), or by hand |
+| Docker stack | The README's local setup on empty x86_64 and ARM machines: new keys, faucet, hub, sponsor channel, then a show with two bots, payouts and cash-outs | Every change to `infra/docker` ([docker.yml](../.github/workflows/docker.yml)), or by hand |
 | Phones | A full show on the live site in an Android emulator and an iPhone simulator | By hand ([phones.yml](../.github/workflows/phones.yml)) |
 | Live bot show | Labelled bots play a show on the live site | By hand ([live-show.yml](../.github/workflows/live-show.yml)) |
 | Uptime | The live site loads, the hub answers, enough test funds remain, the TLS certificate is valid | Scheduled twice an hour ([uptime.yml](../.github/workflows/uptime.yml)); GitHub runs scheduled jobs less often than asked |

@@ -131,7 +131,7 @@ Bot shows are titled `[test, bots]`, and their proof pages say how many players 
 
 ## Run it locally
 
-The whole stack (two Fiber nodes, the show server and the app) runs with Docker. You need Docker with Compose on an x86_64 machine and an internet connection for CKB testnet.
+The whole stack (two Fiber nodes, the show server and the app) runs with Docker. You need Docker with Compose (x86_64 or ARM, including Apple Silicon Macs) and an internet connection for CKB testnet.
 
 ```sh
 git clone https://github.com/Manuel-dev01/clink.git
