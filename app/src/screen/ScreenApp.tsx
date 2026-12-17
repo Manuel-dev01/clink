@@ -46,7 +46,11 @@ export function ScreenApp({ showId }: { showId: string }) {
   const [st, setSt] = useState<StateMsg | null>(null);
   const [missing, setMissing] = useState(false);
   useEffect(() => {
-    getJson<StateMsg>(`/api/shows/${showId}`).catch((e) => /no such show/i.test((e as Error).message) && setMissing(true));
+    // The same state the socket sends, over plain HTTP: shown at once if the socket is slow to connect
+    // (the socket's own state replaces it as soon as it arrives).
+    getJson<StateMsg>(`/api/shows/${showId}`)
+      .then((m) => setSt((prev) => prev ?? withRoster(m, null)))
+      .catch((e) => /no such show/i.test((e as Error).message) && setMissing(true));
   }, [showId]);
   const [wave, setWave] = useState<Wave | null>(null);
   const [board, setBoard] = useState<EndRow[]>([]);
