@@ -254,7 +254,7 @@ Backups of the database and the fnn stores run on a systemd timer and before eve
 - Pay one answer twice or reuse an invoice: unique keys in the database. One rare case after a forced close could still pay twice ([PAYMENTS.md](PAYMENTS.md#players-who-arent-ready--drop)).
 
 **On the player's side**
-- Keys are unencrypted in IndexedDB. Clearing the site's data loses the wallet and anything left in the channel. Every show ends with a Cash out or Keep choice.
+- Keys are unencrypted in IndexedDB. Clearing the site's data loses the wallet unless its key was backed up (Back up your wallet key on `/wallet`, a password-protected file); a backup reaches coins on-chain, so anything still in an open channel is lost. Every show ends with a Cash out or Keep choice.
 - Only cooperative close is in the app. If the hub disappeared, the player's channel would need a force close, which the app doesn't offer.
 - A prize needs the page open and in front; it waits otherwise.
 - One wallet per browser profile: a Web Lock stops a second tab starting the node.

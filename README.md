@@ -126,7 +126,7 @@ What we learned about Fiber on the way, including why the welcome grant is 162 C
 | Fiber nodes, grants, channels, prizes, prize pool, cash-out | Live on CKB testnet |
 | Sponsor | A real Fiber node with a real channel, but run by us |
 | Players so far | One show with real people on 17 Dec: the developer and two friends, on 2 Android phones and a laptop; 15 of 15 prizes paid, all 3 cashed out ([proof](https://playclink.duckdns.org/proof/b4e08178)). Everything else: labelled bots, simulated phones and our own checks |
-| Phones | A full show passed in an Android emulator and an iPhone simulator; not yet on real phones |
+| Phones | Two real Android phones played the 17 Dec show. A full show also passed in an Android emulator and an iPhone simulator; no real iPhone yet |
 | Prizes | Testnet CKB, no cash value. Mainnet and stablecoins are not built |
 
 Bot shows are titled `[test, bots]`, and their proof pages say how many players were bots. Full table with evidence: [docs/LIVE-VS-MOCKED.md](docs/LIVE-VS-MOCKED.md).
@@ -197,7 +197,7 @@ Load tests (15 and 30 bots), phone results and the code audit are in [docs/TESTI
 
 - Testnet only. Prizes are testnet CKB with no cash value.
 - Only one show with real people so far (3 players, 17 Dec). Every other show was played by labelled bots, simulated phones or our own checks, and no real iPhone has been tested.
-- Phones have passed in an Android emulator and an iPhone simulator, not yet on real phones.
+- Real phones so far: two Android phones in the 17 Dec show. iPhone has only passed in Apple's simulator.
 - "About a second" holds for small shows. With 15 bots the median payout was 1.9 s, with 30 bots 8.2 s (all bots on one laptop; the cause is not proven).
 - The player's page must be open and in front to receive a prize. A prize for a closed or hidden page waits and is paid when the page is back.
 - The show server holds the answer key during the show. The proof page lets anyone check afterwards that it wasn't changed.
@@ -211,7 +211,7 @@ Load tests (15 and 30 bots), phone results and the code audit are in [docs/TESTI
 - Stablecoin prizes on mainnet, for shows with real money.
 - Receiving while the app is closed, through Fiber's hosted LSP (a service that keeps a node online for the player), for a daily quiz played in the player's own time.
 - Signed joins, and protection against one person playing with many wallets.
-- Real-phone testing, and real shows with community managers of small crypto projects, our first hosts.
+- Testing on real iPhones, and real shows with community managers of small crypto projects, our first hosts.
 
 ## Documentation
 

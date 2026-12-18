@@ -113,8 +113,8 @@ Box: Vultr vc2-1c-2gb (1 vCPU, 2 GB RAM), London, Ubuntu 24.04, no provider back
    - A plain HTTPS GET to the hub domain returns 502 (fnn isn't an HTTP server); browser nodes connect with a WebSocket upgrade.
    - Hub RPC not reachable from outside: `curl http://<vps-ip>:8227` must fail.
    - Logs: `journalctl -u gbam-hub -f`, `journalctl -u gbam-server -f`.
-   - Phone browsers: simulated Android and iPhone passed a full show on the live site (§2a). A real phone on mobile data: not tested yet.
-9. Labelled bot run against the VPS (Dec 13 ~17:10 UTC, show `0902670f`, bots on a PC in Nigeria): 7/7 payouts, p50 665 ms, p95 991 ms (docs/PAYMENTS.md). Bots pointed at the live app with `GBAM_APP=https://clink.45-32-179-191.sslip.io`; TODO(owner): record how `e2e-show.ts` was pointed at the live API (`GBAM_API` + host token).
+   - Phone browsers: simulated Android and iPhone passed a full show on the live site (§2a), and two real Android phones played the 17 Dec show. No real iPhone yet.
+9. Labelled bot run against the VPS (Dec 13 ~17:10 UTC, show `0902670f`, bots on a PC in Nigeria): 7/7 payouts, p50 665 ms, p95 991 ms (docs/PAYMENTS.md). Bots pointed at the live app with `GBAM_APP=https://clink.45-32-179-191.sslip.io`. `scripts/e2e-show.ts` reads the API address from `GBAM_API` and the host token from `HOST_TOKEN` in `server/.env`, so for a live run both must point at the VPS.
 
 ### Updating the live box
 

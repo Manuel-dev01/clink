@@ -42,7 +42,7 @@ Results (local, headless Chrome 158 on Windows, driven by `scripts/spikes/s2.ts`
   - fiber-js 0.10.1 inlines its workers and WASM into one 16 MB ESM file, so there are no extra assets to serve or MIME types to set. Vite must not pre-bundle it (`optimizeDeps.exclude`).
   - The bundled testnet config already uses the current ckb_auth cell dep (`0x12c569…`); the fix the fiber-pay tutorial applies is not needed with fiber-js directly.
   - RPC scripts come back snake_case (`code_hash`); ccc wants camelCase.
-  - Not yet tested: real phones, WSS from an HTTPS origin.
+  - Not yet tested at the time: real phones, WSS from an HTTPS origin. (Both covered later: the live site connects over WSS from HTTPS, and two real Android phones played the 17 Dec show.)
 
 ## S3: grant → one-way channel → payout → close (12:00–15:00). The critical spike.
 
