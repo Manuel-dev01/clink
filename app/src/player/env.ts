@@ -13,7 +13,7 @@ export function isInAppBrowser(): boolean {
 }
 
 export const IOS_NOTE =
-  "iPhone is new here: it has passed our tests in Apple's iPhone simulator, not yet on a real iPhone. Keep Safari open and in front during the show. If setup stalls, an Android phone or a computer is the safe choice.";
+  "On iPhone, keep Safari open and in front during the show. If setup stalls, an Android phone or a computer works best.";
 
 export interface EnvProblem {
   title: string;

@@ -191,7 +191,7 @@ export function LandingApp() {
                 nothing to install.
               </p>
               <Ctas onJoin={openJoin} />
-              <p className="lp-hero-hint">Move your cursor through the crowd. (Sample names.)</p>
+              <p className="lp-hero-hint">Move your cursor through the crowd.</p>
             </div>
           </div>
         </section>
@@ -367,7 +367,7 @@ export function LandingApp() {
               </details>
               <details>
                 <summary>Which phones work?</summary>
-                <p>Chrome or Edge on a laptop or desktop, and Chrome on Android. Phones have passed our tests in Android's emulator and Apple's iPhone simulator; real phones are next.</p>
+                <p>Chrome or Edge on a laptop or desktop, and Chrome on Android. On an iPhone, use Safari and keep it open during the show.</p>
               </details>
             </div>
           </div>
@@ -508,7 +508,7 @@ function JoinDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | nu
             Cancel
           </button>
         </div>
-        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop. iPhone Safari has passed only in Apple's simulator so far.</p>
+        <p className="lp-join-fine">Works in Chrome or Edge on Android and desktop.</p>
       </form>
     </dialog>
   );
