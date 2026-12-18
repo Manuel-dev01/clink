@@ -382,7 +382,7 @@ export function LandingApp() {
           <div className="lp-close-row">
             <Ctas onJoin={openJoin} />
             <footer className="lp-fine">
-              Testnet prizes today, no cash value yet · Photos from Unsplash · <a href="/wallet">Your wallet</a> · <a href={REPO}>Source on GitHub</a>
+              Testnet prizes today, no cash value yet · <a href="/wallet">Your wallet</a> · <a href={REPO}>Source on GitHub</a>
             </footer>
           </div>
         </section>
