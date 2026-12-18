@@ -536,7 +536,7 @@ export function ProofApp({ showId }: { showId: string }) {
             </p>
           </details>
           <details className="pf-details">
-            <summary>Live vs mocked</summary>
+            <summary>What's real here</summary>
             <ul>
               <li>Live on CKB testnet: the hub node, each player's browser node, channels, payouts, grants, cash-outs.</li>
               <li>Sponsor escrow: real hold invoices over a real sponsor → hub channel on testnet. In our shows we run the sponsor's node ourselves.</li>

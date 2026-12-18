@@ -6,14 +6,16 @@ import { getJson, postJson, type StateMsg } from "../lib/api";
 import { myRooms, saveRoom } from "../host/rooms";
 import warmup from "../../../content/warmup.json";
 
-export const SOLO_TITLE = "[solo demo] Warm-up";
+export const SOLO_TITLE = "Solo warm-up";
+/** Earlier title: solo rooms a browser opened before the rename are still solo rooms. */
+export const isSoloTitle = (t: string | undefined) => t === SOLO_TITLE || t === "[solo demo] Warm-up";
 const SOLO_QUESTIONS = 3;
 
 /** Opens a solo room and returns its show id. Throws with the server's words (rooms full, limits). */
 export async function openSoloRoom(): Promise<string> {
   // A solo room this browser opened that hasn't started yet: go back to it rather than open
   // another (a visitor may hold only 2 open rooms, and can't end one from here).
-  for (const room of myRooms().filter((x) => x.title === SOLO_TITLE)) {
+  for (const room of myRooms().filter((x) => isSoloTitle(x.title))) {
     const s = await getJson<StateMsg>(`/api/shows/${room.id}`).catch(() => null);
     if (s?.show.status === "lobby") return room.id;
   }
@@ -31,7 +33,7 @@ export async function openSoloRoom(): Promise<string> {
 /** The host key, if this browser opened this show as a solo room. */
 export function soloKey(showId: string, show: StateMsg["show"] | undefined): string | null {
   // The solo title too: a host's own 1-seat room opened in this browser is not a solo demo.
-  if (!show || show.maxPlayers !== 1 || show.title !== SOLO_TITLE) return null;
+  if (!show || show.maxPlayers !== 1 || !isSoloTitle(show.title)) return null;
   return myRooms().find((r) => r.id === showId)?.key ?? null;
 }
 

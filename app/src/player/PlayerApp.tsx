@@ -12,7 +12,7 @@ import { ArrowIcon, Avatar, CheckIcon, CrossIcon, LockIcon, RetryIcon, Shape, Wa
 import { payoutFx, unlockFx } from "../lib/fx";
 import { useWalletLock, useWalletNode } from "./useWallet";
 import { fmtCountdown, sayCountdown, untilStart, useTicker } from "../lib/countdown";
-import { makeSoloDriver, SOLO_TITLE, soloKey } from "./solo";
+import { isSoloTitle, makeSoloDriver, soloKey } from "./solo";
 
 type Stage = "new" | "grant_queued" | "granting" | "open_queued" | "opening" | "ready" | "failed";
 interface PayoutMsg {
@@ -359,9 +359,9 @@ export function PlayerApp({ showId }: { showId: string }) {
                 <span className="p-live-dot" aria-hidden /> Live now
               </span>
             ) : (
-              <div className="p-hero-kicker">{ps?.title === SOLO_TITLE ? "Your solo round" : "You're invited to"}</div>
+              <div className="p-hero-kicker">{isSoloTitle(ps?.title) ? "Your solo round" : "You're invited to"}</div>
             )}
-            <h1 className="serif p-hero-title">{ps?.title === SOLO_TITLE ? "Warm-up" : (ps?.title ?? "A Clink! show")}</h1>
+            <h1 className="serif p-hero-title">{isSoloTitle(ps?.title) ? "Warm-up" : (ps?.title ?? "A Clink! show")}</h1>
             {ps && (
               <div className="p-chips">
                 {ps.phase === "lobby" && <PoolBadge escrow={ps.escrow} />}
