@@ -4,7 +4,7 @@ A live quiz where every right answer is paid to the player's own wallet over the
 
 Players open a link and play. There is no app to install, no account and no bank details: the page starts a real Fiber node in the browser, and each prize arrives over a payment channel while the next question is still on screen. Everything runs on CKB testnet.
 
-**Live:** https://playclink.duckdns.org · **Finished show to inspect:** [proof page](https://playclink.duckdns.org/proof/979a6c9e) · **Built for:** Show Me the Use Case: Fiber Network Product Hackathon (December 2026)
+**Live:** https://playclink.duckdns.org · **Pitch deck:** [Clink-pitch.pdf](Clink-pitch.pdf) · **Finished show to inspect:** [proof page](https://playclink.duckdns.org/proof/979a6c9e) · **Built for:** Show Me the Use Case: Fiber Network Product Hackathon (December 2026)
 
 [![CI](https://github.com/Manuel-dev01/clink/actions/workflows/ci.yml/badge.svg)](https://github.com/Manuel-dev01/clink/actions/workflows/ci.yml) [![Docker stack](https://github.com/Manuel-dev01/clink/actions/workflows/docker.yml/badge.svg)](https://github.com/Manuel-dev01/clink/actions/workflows/docker.yml)
 
